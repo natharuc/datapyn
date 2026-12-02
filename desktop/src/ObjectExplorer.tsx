@@ -1,5 +1,5 @@
 import { translate as t, useLocale } from "./i18n";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Braces, ChevronDown, ChevronRight, ChevronsRight, Code2, Copy, Database, FileCode2, Folder, KeyRound, LoaderCircle, RefreshCw, Search, Table2 } from "lucide-react";
 import { runtime, errorText } from "./runtime";
 import { ExplorerController, explorerRows, quoteIdentifier, quoteIdentifierPart,documentFieldReference,reloadExpanded, type ExplorerNode, type ExplorerContext, type ExplorerDetails } from "./explorer";
@@ -7,7 +7,10 @@ import { Modal } from "./PanelControls";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import type { MenuPoint } from "./contextMenuModel";
 import "./explorer.css";
+import "./EntityDetailsPanel.css";
 import { databaseCapabilities, type DatabaseCapabilities } from "./databaseCapabilities";
+
+const EntityDetailsPanel = lazy(() => import("./EntityDetailsPanel").then(module => ({ default: module.EntityDetailsPanel })));
 
 export interface ObjectExplorerProps {
   sessionId: string; blockId?: string; scopeInherited?: boolean; automaticTransactions?: boolean; connectionId?: string; database?: string; schema?: string; container?:string; capabilities?:DatabaseCapabilities; dbType?: string; connected?: boolean; refresh?: number;
@@ -33,7 +36,7 @@ export function ObjectExplorer({ sessionId, blockId, scopeInherited, automaticTr
   const [roots, setRoots] = useState<ExplorerNode[]>([]), [children, setChildren] = useState<Record<string, ExplorerNode[]>>({}), [expanded, setExpanded] = useState(new Set<string>()), [loading, setLoading] = useState(new Set<string>());
   const [error, setError] = useState(""), [query, setQuery] = useState(""), [selected, setSelected] = useState<string>(), [menu, setMenu] = useState<ExplorerMenu>();
   const [details, setDetails] = useState<{ node: ExplorerNode; data?: ExplorerDetails; error?: string }>(), [scroll, setScroll] = useState(0), [height, setHeight] = useState(400);
-  const generation = useRef(0), menuOpening = useRef(0), viewport = useRef<HTMLDivElement>(null), tree = useRef<HTMLDivElement>(null);
+  const generation = useRef(0), detailsRequest = useRef(0), menuOpening = useRef(0), viewport = useRef<HTMLDivElement>(null), tree = useRef<HTMLDivElement>(null);
   const load = useCallback(async (node?: ExplorerNode, force = false) => {
     const key = node?.id ?? "$root", revision = generation.current;
     setLoading((prior) => new Set([...prior, key])); setError("");
@@ -77,10 +80,15 @@ export function ObjectExplorer({ sessionId, blockId, scopeInherited, automaticTr
     catch (failure) { if (revision === generation.current) { const message = errorText(failure); setError(message); onError?.(message); } }
   }
   const nodeParams = (node: ExplorerNode) => ({ session_id: sessionId, block_id: blockId, ...(blockId || scopeInherited!==undefined?{scope_inherited:Boolean(scopeInherited)}:{}), ...(automaticTransactions!==undefined?{automatic_transactions:automaticTransactions}:{}),connection_id: connectionId, database: node.database || database, schema: node.schema || schema, ...(cosmos?{container:node.kind === "table" ? node.name : container}:{}), name: node.name, kind: node.kind });
-  async function showDetails(node: ExplorerNode) {
-    const revision = generation.current; setDetails({ node });
-    try { const data = await runtime.request<ExplorerDetails>("explorer.details", nodeParams(node)); if (revision === generation.current) setDetails((prior) => prior?.node.id === node.id ? { node, data } : prior); }
-    catch (failure) { if (revision === generation.current) setDetails((prior) => prior?.node.id === node.id ? { node, error: errorText(failure) } : prior); }
+  async function showDetails(node: ExplorerNode, refresh = false) {
+    const revision = generation.current, request = ++detailsRequest.current;
+    setDetails({ node });
+    try {
+      const data = await runtime.request<ExplorerDetails>("explorer.details", { ...nodeParams(node), ...(refresh ? { refresh: true } : {}) });
+      if (revision === generation.current && request === detailsRequest.current) setDetails(prior => prior?.node.id === node.id ? { node, data } : prior);
+    } catch (failure) {
+      if (revision === generation.current && request === detailsRequest.current) setDetails(prior => prior?.node.id === node.id ? { node, error: errorText(failure) } : prior);
+    }
   }
   async function copy(text: string) { await navigator.clipboard.writeText(text); }
   async function selectQuery(node: ExplorerNode) {
@@ -167,6 +175,15 @@ export function ObjectExplorer({ sessionId, blockId, scopeInherited, automaticTr
       </div>)}
     </div>{connected && !rows.length && !loading.size && !error && <p className="explorer-hint">{query ? t("Nenhum objeto carregado corresponde ao filtro.") : t("Nenhum objeto disponível neste contexto.")}</p>}</div>
     {menu && <ContextMenu key={menu.opening} ownerDocument={menu.ownerDocument} anchor={menu.anchor} returnFocus={menu.returnFocus} label={menu.node.name} items={menuItems(menu.node)} onClose={() => setMenu(undefined)} />}
-    {details && <Modal title={t("Detalhes · {name}",{name:qualified(details.node)})} className="explorer-details" onClose={() => setDetails(undefined)}>{details.error ? <p className="catalog-error" role="alert">{t(details.error)}</p> : !details.data ? <p className="explorer-hint">{t("Carregando detalhes…")}</p> : <><div className="explorer-detail-tables">{(details.data.row_count != null || !!details.data.size_pretty) && <p className="explorer-hint">{details.data.row_count != null ? t("{count} linhas",{count:String(details.data.row_count)}) : ""}{details.data.size_pretty ? ` · ${String(details.data.size_pretty)}` : ""}</p>}{["columns", "indexes", "keys", "primary_key", "foreign_keys", "parameters"].map((key) => { const raw = details.data![key]; const data = Array.isArray(raw) ? raw as Array<Record<string, unknown>> : raw && typeof raw === "object" ? [raw as Record<string, unknown>] : []; if (!data.length) return null; const names = [...new Set(data.flatMap((row) => Object.keys(row)))]; const labels: Record<string,string> = { columns: t("Colunas"), indexes: t("Índices"), keys: t("Chaves"), primary_key: t("Chave primária"), foreign_keys: t("Chaves estrangeiras"), parameters: t("Parâmetros") }; return <section key={key}><h3>{labels[key]}</h3><table><thead><tr>{names.map((name) => <th key={name}>{name}</th>)}</tr></thead><tbody>{data.map((row, index) => <tr key={index}>{names.map((name) => <td key={name}>{typeof row[name] === "object" ? JSON.stringify(row[name]) : String(row[name] ?? "")}</td>)}</tr>)}</tbody></table></section>; })}{details.data.definition && <section><h3>{t("Definição")}</h3><pre>{details.data.definition}</pre></section>}{!details.data.definition && !details.data.columns?.length && !details.data.indexes?.length && !details.data.keys?.length && <p className="explorer-hint">{t("O driver não retornou detalhes deste objeto.")}</p>}</div><footer className="modal-footer">{details.data.definition && <button className="secondary-button" disabled={disabled} onClick={() => { onInsert(details.data!.definition!, "sql", true); setDetails(undefined); }}>{t("Abrir definição em novo bloco")}</button>}<button className="primary-button" onClick={() => setDetails(undefined)}>{t("Fechar")}</button></footer></>}</Modal>}
+    {details && <Modal title={t("Detalhes · {name}", { name: qualified(details.node) })} className="entity-info entity-details-dialog" onClose={() => setDetails(undefined)}>
+      {details.error ? <div className="entity-info-state" role="alert"><p className="catalog-error">{t(details.error)}</p><button className="secondary-button" onClick={() => void showDetails(details.node, true)}>{t("Tentar novamente")}</button></div>
+        : !details.data ? <div className="entity-info-state" role="status"><LoaderCircle className="spin" size={20} /><span>{t("Carregando detalhes…")}</span></div>
+        : <Suspense fallback={<div className="entity-info-state" role="status">{t("Carregando detalhes…")}</div>}><EntityDetailsPanel key={details.node.id} details={details.data} identifier={qualified(details.node)} /></Suspense>}
+      <footer className="modal-footer">
+        {details.data && <button className="secondary-button" onClick={() => void showDetails(details.node, true)}><RefreshCw size={13} /> {t("Atualizar")}</button>}
+        {details.data?.definition && <button className="secondary-button" disabled={disabled} onClick={() => { onInsert(details.data!.definition!, "sql", true); setDetails(undefined); }}>{t("Abrir definição em novo bloco")}</button>}
+        <button className="primary-button" onClick={() => setDetails(undefined)}>{t("Fechar")}</button>
+      </footer>
+    </Modal>}
   </section>;
 }

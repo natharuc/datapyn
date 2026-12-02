@@ -1,6 +1,6 @@
 {
   "name": "datapyn-desktop",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "overrides": {
@@ -28,7 +28,8 @@
     "test:closed-tabs": "node scripts/test-closed-tabs.mjs",
     "test:connection-recovery": "node scripts/test-connection-recovery.mjs",
     "test:runtime-errors": "node scripts/test-runtime-errors.mjs",
-    "test:telemetry-settings": "node scripts/test-telemetry-settings.mjs"
+    "test:telemetry-settings": "node scripts/test-telemetry-settings.mjs",
+    "test:entity-info": "node scripts/test-entity-info.mjs"
   },
   "dependencies": {
     "@glideapps/glide-data-grid": "6.0.3",

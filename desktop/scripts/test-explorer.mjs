@@ -43,8 +43,10 @@ try {
     await select("Copiar nome"); assert.equal(await latest("copied"), "Orders");
     await select("Copiar nome qualificado"); assert.equal(await latest("copied"), "public.Orders");
     await select("Detalhes, colunas e índices"); const details = page.getByRole("dialog", { name: "Detalhes · public.Orders" }); await details.waitFor();
-    assert.equal(await details.getByRole("heading", { name: "Colunas", exact: true }).count(), 1);
-    assert((await details.textContent()).includes("PK_Orders"));
+    await details.getByRole("tab", { name: "Colunas", exact: false }).click();
+    assert((await details.locator('[data-entity-view="columns"]').textContent()).includes("Order ID"));
+    await details.getByRole("tab", { name: "Índices", exact: false }).click();
+    assert((await details.locator('[data-entity-view="indexes"]').textContent()).includes("PK_Orders"));
     await details.getByRole("button", { name: "Abrir definição em novo bloco" }).click(); await details.waitFor({ state: "detached" });
     assert.deepEqual(await latest("inserts"), { code: "CREATE TABLE Orders (id BIGINT);", language: "sql", newBlock: true });
     await select("Definição / CREATE"); assert.equal((await latest("inserts")).code, "CREATE TABLE Orders (id BIGINT);");
@@ -83,7 +85,7 @@ try {
   await select("SELECT primeiras 1000 linhas"); await page.getByRole("alert").filter({ hasText: "Permissão de metadados negada" }).waitFor(); assert.equal(await latest("errors"), "Permissão de metadados negada");
   await page.evaluate(() => window.__EXPLORER_TEST__.missingNext("columns")); await select("SELECT com todas as colunas"); await page.getByRole("alert").filter({ hasText: "Não há metadados" }).waitFor();
   await page.evaluate(() => window.__EXPLORER_TEST__.missingNext("definition")); await select("Definição / CREATE"); await page.getByRole("alert").filter({ hasText: "O driver não disponibilizou" }).waitFor();
-  await page.evaluate(() => window.__EXPLORER_TEST__.failNext("explorer.details")); await select("Detalhes, colunas e índices"); await page.getByRole("dialog").getByText("Permissão de metadados negada").waitFor(); await page.getByRole("dialog").getByRole("button", { name: "Fechar" }).click();
+  await page.evaluate(() => window.__EXPLORER_TEST__.failNext("explorer.details")); await select("Detalhes, colunas e índices"); await page.getByRole("dialog").getByText("Permissão de metadados negada").waitFor(); await page.getByRole("dialog").locator(".modal-footer").getByRole("button", { name: "Fechar" }).click();
   for (const [label, method, response] of [["SELECT primeiras 1000 linhas", "explorer.query", { code: "LATE QUERY" }], ["SELECT com todas as colunas", "explorer.details", { columns: [{ name: "late" }] }], ["Definição / CREATE", "explorer.details", { definition: "LATE DEFINITION" }]]) {
     const before = await page.evaluate(() => window.__EXPLORER_TEST__.inserts.length);
     await page.evaluate(method => window.__EXPLORER_TEST__.holdNext(method), method); await select(label); await page.waitForFunction(() => window.__EXPLORER_TEST__.pending);

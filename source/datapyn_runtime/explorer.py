@@ -216,9 +216,8 @@ class ObjectExplorer:
 
     @staticmethod
     def _column_metadata(columns):
-        return [{"name": str(item["name"]), "dtype": str(item["type"]), "type": str(item["type"]),
-                 "nullable": bool(item.get("nullable", True)),
-                 "default": str(item["default"]) if item.get("default") is not None else None} for item in columns]
+        from src.services.entity_metadata_types import reflected_column_metadata
+        return [reflected_column_metadata(column, index) for index, column in enumerate(columns, 1)]
 
     def _node(self, name, kind, *, schema="", database="", children=False, category=None, **fields):
         key = json.dumps([database, schema, kind, name, category], separators=(",", ":"))
@@ -320,33 +319,39 @@ class ObjectExplorer:
         if not isinstance(name, str) or not name:
             raise ValueError("name must be a nonempty string")
         schema = str(params.get("schema") or self.context()["schema"])
+        if params.get("refresh"):
+            self.cache.pop(("columns", schema, name), None)
+            self.column_cache.pop((schema, name), None)
         return self._cached(("details", schema, name, params.get("kind", "table")),
                             lambda: self._details(params, name, schema), bool(params.get("refresh")))
 
     def _details(self, params, name, schema):
+        from .entity_details import add_entity_details, unavailable_sections
         temporary = getattr(self.connector, "_datapyn_temporary_tables", {}).get(name)
         if temporary and params.get("kind", "table") == "table":
             result = {"name": name, "schema": temporary["schema"], "kind": "table", "db_type": self.db_type,
                       "columns": deepcopy(temporary["columns"]), "indexes": [], "temporary": True}
-            try:
-                with self._inspector() as inspector:
-                    result["indexes"] = inspector.get_indexes(name, schema=temporary["schema"] or None)
-                    result["primary_key"] = inspector.get_pk_constraint(name, schema=temporary["schema"] or None)
-            except Exception:
-                pass  # Keep known columns when the driver cannot reflect temp keys.
+            add_entity_details(self, result, name, temporary["schema"], indexes=True, columns=bool(params.get("refresh")))
             result.update(self.definition(name, temporary["schema"], "table", result))
             return result
         if isinstance(self.connector, SQLiteConnector):
             definition = self.connector.connection.execute(f"SELECT sql FROM {quote('sqlite', schema, 'sqlite_master')} WHERE name=?", (name,)).fetchone()
             columns = self.columns(name, schema)
-            with self._inspector() as inspector:
-                return {"name": name, "schema": schema, "db_type": "sqlite", "columns": columns,
-                        "indexes": inspector.get_indexes(name, schema=schema), "primary_key": inspector.get_pk_constraint(name, schema=schema),
-                        "foreign_keys": inspector.get_foreign_keys(name, schema=schema),
-                        "definition": definition[0] if definition else "", "kind": params.get("kind", "table")}
+            result = {"name": name, "schema": schema, "database": self.context()["database"], "db_type": "sqlite", "columns": columns,
+                      "row_count": None, "row_count_estimated": None, "row_count_source": None,
+                      "size_bytes": None, "size_source": None,
+                      "definition": definition[0] if definition else "", "kind": params.get("kind", "table")}
+            add_entity_details(self, result, name, schema, indexes=True)
+            from .sqlite_entity_details import complete_sqlite_constraints
+            complete_sqlite_constraints(self.connector.connection, name, schema, result)
+            return result
         from src.services.entity_metadata_service import EntityMetadataService
         result = EntityMetadataService().fetch_entity_info(self.connector, quote(self.db_type, schema, name))
         result.update({"name": name, "schema": schema, "kind": params.get("kind", "table")})
+        if result.get("section_type") in {"routine", "trigger"}:
+            result.update(unavailable_sections())
+        else:
+            add_entity_details(self, result, name, result.get("schema") or schema, columns=True)
         if not result.get("definition"):
             result.update(self.definition(name, schema, params.get("kind", "table"), result))
         return result
@@ -406,7 +411,7 @@ class ObjectExplorer:
             primary = (metadata.get("primary_key") or {}).get("constrained_columns")
             if not primary:
                 primary_index = next((index for index in metadata.get("indexes", []) if index.get("primary")), {})
-                primary = primary_index.get("columns")
+                primary = primary_index.get("column_names") or primary_index.get("columns")
                 if isinstance(primary, str):
                     parts = [part.strip() for part in primary.split(",")]
                     names = {column["name"] for column in metadata["columns"]}

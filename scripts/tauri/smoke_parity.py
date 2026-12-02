@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from smoke_runtime import RuntimeClient
+from smoke_entity_details import verify_entity_dashboard
 
 
 def smoke(executable=None, timeout=90, report=None):
@@ -378,6 +379,8 @@ def smoke(executable=None, timeout=90, report=None):
             assert not any(suppressed_notice["channels"].values()), suppressed_notice
             metrics["notification_cases"] = 6
             metrics["notification_capture_ms"] = round((time.perf_counter() - notification_start) * 1000, 2)
+            verify_entity_dashboard(client, "parity")
+            metrics["entity_dashboard"] = "declared types, limits, constraints and refresh verified"
         finally:
             if client:
                 client.close()

@@ -96,8 +96,8 @@ diferentes, que o publicador recusa para uma versão já publicada.
 Também é possível publicar por push de um tag próprio no commit validado:
 
 ```bash
-git tag tauri-v1.1.0 <commit-validado>
-git push origin tauri-v1.1.0
+git tag tauri-v1.1.1 <commit-validado>
+git push origin tauri-v1.1.1
 ```
 
 Um push de tag Tauri ou execução manual com `publish: true` habilita publicação.
@@ -184,7 +184,7 @@ sobrescrita pelo seed.
 
 ```bash
 node --test scripts/tauri/common.test.mjs scripts/tauri/release.test.mjs scripts/tauri/linux-package.test.mjs scripts/tauri/publish.test.mjs scripts/tauri/windows-prerequisites.test.mjs scripts/tauri/smoke-installed.test.mjs
-node scripts/tauri/release.mjs verify-version tauri-v1.1.0
+node scripts/tauri/release.mjs verify-version tauri-v1.1.1
 ```
 
 O teste que realmente monta e inspeciona um DEB roda no Linux. Os testes do

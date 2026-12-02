@@ -10,6 +10,9 @@ from __future__ import annotations
 import logging
 from typing import Any, Mapping
 
+from .entity_metadata_identifiers import quote_identifier, split_qualified_name, strip_identifier_quotes
+from .entity_metadata_types import build_display_data_type, column_metadata, int_or_none as _int_or_none
+
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +36,8 @@ def _normalize_row(row: Mapping[str, Any]) -> dict[str, Any]:
 def _records(df) -> list[dict[str, Any]]:
     if df is None or len(df) == 0:
         return []
+    if isinstance(df, list):
+        return [_normalize_row(row) for row in df]
     return [_normalize_row(row) for row in df.to_dict("records")]
 
 
@@ -45,18 +50,6 @@ def _first_value(df) -> Any:
     if df is None or len(df) == 0:
         return None
     return df.iloc[0, 0]
-
-
-def _int_or_none(value: Any) -> int | None:
-    if value is None or value == "":
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        try:
-            return int(float(value))
-        except (TypeError, ValueError):
-            return None
 
 
 def _bool_value(value: Any) -> bool:
@@ -77,83 +70,8 @@ def sql_literal(value: str) -> str:
     return value.replace("'", "''")
 
 
-def strip_identifier_quotes(value: str) -> str:
-    text = value.strip()
-    for left, right in (("[", "]"), ('"', '"'), ("`", "`")):
-        while text.startswith(left) and text.endswith(right) and len(text) >= 2:
-            text = text[1:-1].strip()
-    return text
-
-
-def split_qualified_name(identifier: str) -> list[str]:
-    parts = [strip_identifier_quotes(part) for part in identifier.strip().split(".")]
-    return [part for part in parts if part]
-
-
-def quote_identifier(db_type: str, *parts: str) -> str:
-    clean_parts = [part for part in (strip_identifier_quotes(p) for p in parts) if part]
-    if not clean_parts:
-        return ""
-
-    normalized = (db_type or "").lower()
-    if normalized in {"sqlserver", "mssql"}:
-        return ".".join(f"[{part}]" for part in clean_parts)
-    if normalized in {"mysql", "mariadb", "databricks"}:
-        return ".".join(f"`{part}`" for part in clean_parts)
-    return ".".join(f'"{part}"' for part in clean_parts)
-
-
 def _postgres_regclass_literal(*parts: str) -> str:
-    quoted = ".".join(f'"{strip_identifier_quotes(part)}"' for part in parts if part)
-    return sql_literal(quoted)
-
-
-def build_display_data_type(column_info: Mapping[str, Any], db_type: str) -> str:
-    info = _normalize_row(column_info)
-    raw_type = str(info.get("display_type") or info.get("data_type") or info.get("type") or "").strip()
-    if not raw_type:
-        return ""
-
-    if any(token in raw_type for token in ("(", "<", "[]")):
-        return raw_type
-
-    normalized_db = (db_type or "").lower()
-    normalized_type = raw_type.lower()
-    aliases = {
-        "character varying": "varchar",
-        "character": "char",
-    }
-    base_type = aliases.get(normalized_type, normalized_type)
-
-    if normalized_db == "postgresql":
-        udt_name = str(info.get("udt_name") or "").strip()
-        if normalized_type == "array" and udt_name.startswith("_"):
-            return f"{udt_name[1:]}[]"
-        if normalized_type == "user-defined" and udt_name:
-            return udt_name
-
-    length = _int_or_none(
-        info.get("character_maximum_length")
-        or info.get("max_length")
-        or info.get("character_length")
-    )
-    precision = _int_or_none(info.get("numeric_precision") or info.get("precision"))
-    scale = _int_or_none(info.get("numeric_scale") or info.get("scale"))
-    datetime_precision = _int_or_none(info.get("datetime_precision"))
-
-    if base_type in {"varchar", "nvarchar", "char", "nchar", "string", "varbinary", "binary"} and length is not None:
-        length_text = "max" if length < 0 else str(length)
-        return f"{base_type}({length_text})"
-
-    if base_type in {"decimal", "numeric", "number"} and precision is not None:
-        if scale is None:
-            return f"{base_type}({precision})"
-        return f"{base_type}({precision},{scale})"
-
-    if base_type in {"datetime2", "datetimeoffset", "time", "timestamp"} and datetime_precision is not None:
-        return f"{base_type}({datetime_precision})"
-
-    return base_type
+    return sql_literal(quote_identifier("postgresql", *parts))
 
 
 def format_size(size_bytes: Any) -> str:
@@ -194,20 +112,29 @@ def _group_indexes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "primary": primary,
                 "type": type_desc,
                 "columns": [],
+                "include_columns": [],
+                "column_sorting": {},
+                "filter_definition": row.get("filter_definition"),
             },
         )
         index_info["unique"] = index_info["unique"] or unique
         index_info["primary"] = index_info["primary"] or primary
         if type_desc and not index_info["type"]:
             index_info["type"] = type_desc
+        if row.get("filter_definition") is not None:
+            index_info["filter_definition"] = row["filter_definition"]
         if column_name:
-            index_info["columns"].append((ordinal, column_name))
+            if _bool_value(row.get("is_included_column")):
+                index_info["include_columns"].append((_int_or_none(row.get("index_column_id")) or 0, column_name))
+            else:
+                index_info["columns"].append((ordinal, column_name))
+                if row.get("is_descending_key") is not None:
+                    index_info["column_sorting"][column_name] = ["desc" if _bool_value(row["is_descending_key"]) else "asc"]
 
     results = []
     for index_info in grouped.values():
-        ordered_columns = ", ".join(
-            column_name for _, column_name in sorted(index_info["columns"], key=lambda item: item[0])
-        )
+        column_names = [column_name for _, column_name in sorted(index_info["columns"], key=lambda item: item[0])]
+        include_columns = [column_name for _, column_name in sorted(index_info["include_columns"], key=lambda item: item[0])]
         if index_info["primary"]:
             label = "PRIMARY KEY"
         elif index_info["unique"]:
@@ -221,7 +148,11 @@ def _group_indexes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             {
                 "name": index_info["name"],
                 "type": label,
-                "columns": ordered_columns,
+                "columns": ", ".join(column_names),
+                "column_names": column_names,
+                "include_columns": include_columns,
+                "column_sorting": index_info["column_sorting"],
+                "filter_definition": index_info["filter_definition"],
                 "unique": index_info["unique"],
                 "primary": index_info["primary"],
             }
@@ -278,18 +209,7 @@ class EntityMetadataService:
 
     def _load_columns(self, connector, query: str, db_type: str) -> list[dict[str, Any]]:
         rows = _records(connector.execute_query(query))
-        results = []
-        for row in rows:
-            results.append(
-                {
-                    "name": str(row.get("column_name") or row.get("name") or ""),
-                    "display_type": build_display_data_type(row, db_type),
-                    "nullable": str(row.get("is_nullable") or row.get("nullable") or "YES"),
-                    "default": row.get("column_default") or row.get("default_value") or "",
-                    "ordinal_position": _int_or_none(row.get("ordinal_position")) or 0,
-                }
-            )
-        return results
+        return [column_metadata(row, db_type) for row in rows]
 
     def _base_result(
         self,
@@ -309,8 +229,16 @@ class EntityMetadataService:
         section_type: str = "table",
         definition: str = "",
     ) -> dict[str, Any]:
+        db_type = str(getattr(connector, "db_type", "") or "").lower()
+        row_count = row_count if row_count is not None and row_count >= 0 else None
+        size_bytes = size_bytes if size_bytes is not None and size_bytes >= 0 else None
+        row_sources = {"sqlserver": "sys.partitions", "mssql": "sys.partitions", "postgresql": "pg_stat_all_tables / pg_class",
+                       "mysql": "information_schema.tables", "mariadb": "information_schema.tables", "databricks": "DESCRIBE DETAIL"}
+        size_sources = {"sqlserver": "sys.allocation_units (heap / clustered index)", "mssql": "sys.allocation_units (heap / clustered index)",
+                        "postgresql": "pg_total_relation_size", "mysql": "information_schema.tables (data + indexes)",
+                        "mariadb": "information_schema.tables (data + indexes)", "databricks": "DESCRIBE DETAIL"}
         return {
-            "db_type": str(getattr(connector, "db_type", "") or "").lower(),
+            "db_type": db_type,
             "database": database,
             "catalog": catalog,
             "schema": schema,
@@ -318,7 +246,11 @@ class EntityMetadataService:
             "entity_type": entity_type,
             "qualified_name": ".".join(part for part in (catalog, schema, entity_name) if part),
             "row_count": row_count,
+            "row_count_estimated": True if row_count is not None else None,
+            "row_count_source": row_sources.get(db_type) if row_count is not None else None,
             "size_bytes": size_bytes,
+            "size_source": size_sources.get(db_type) if size_bytes is not None else None,
+            "size_scope": "table_data" if db_type in {"sqlserver", "mssql", "databricks"} else "table_and_indexes",
             "size_pretty": format_size(size_bytes),
             "columns": sorted(columns, key=lambda item: item["ordinal_position"]),
             "indexes": indexes,
@@ -378,8 +310,12 @@ class EntityMetadataService:
                 i.type_desc AS type_desc,
                 i.is_unique AS is_unique,
                 i.is_primary_key AS is_primary_key,
+                i.filter_definition AS filter_definition,
                 c.name AS column_name,
-                ic.key_ordinal AS key_ordinal
+                ic.key_ordinal AS key_ordinal,
+                ic.index_column_id AS index_column_id,
+                ic.is_included_column AS is_included_column,
+                ic.is_descending_key AS is_descending_key
             FROM sys.indexes i
             JOIN sys.index_columns ic
                 ON i.object_id = ic.object_id AND i.index_id = ic.index_id
@@ -406,7 +342,7 @@ class EntityMetadataService:
             self._execute_scalar(
                 connector,
                 f"""
-                SELECT CAST(COALESCE(stat.n_live_tup, cls.reltuples, 0) AS BIGINT)
+                SELECT CAST(COALESCE(stat.n_live_tup, NULLIF(cls.reltuples, -1)) AS BIGINT)
                 FROM pg_class cls
                 JOIN pg_namespace ns ON ns.oid = cls.relnamespace
                 LEFT JOIN pg_stat_all_tables stat ON stat.relid = cls.oid
@@ -582,6 +518,7 @@ class EntityMetadataService:
                 DATA_TYPE,
                 CHARACTER_MAXIMUM_LENGTH,
                 NUMERIC_PRECISION,
+                NUMERIC_PRECISION_RADIX,
                 NUMERIC_SCALE,
                 DATETIME_PRECISION,
                 IS_NULLABLE,
@@ -678,6 +615,7 @@ class EntityMetadataService:
                     COALESCE(parameter_mode, 'IN') AS parameter_mode,
                     character_maximum_length,
                     numeric_precision,
+                    numeric_precision_radix,
                     numeric_scale,
                     ordinal_position
                 FROM information_schema.parameters
@@ -732,6 +670,7 @@ class EntityMetadataService:
                 udt_name,
                 character_maximum_length,
                 numeric_precision,
+                numeric_precision_radix,
                 numeric_scale,
                 datetime_precision,
                 is_nullable,
@@ -899,6 +838,8 @@ class EntityMetadataService:
             SELECT
                 COLUMN_NAME,
                 DATA_TYPE,
+                COLUMN_TYPE AS full_data_type,
+                COLUMN_COMMENT AS comment,
                 CHARACTER_MAXIMUM_LENGTH,
                 NUMERIC_PRECISION,
                 NUMERIC_SCALE,
@@ -999,6 +940,13 @@ class EntityMetadataService:
             SELECT
                 column_name,
                 data_type,
+                full_data_type,
+                character_maximum_length,
+                numeric_precision,
+                numeric_precision_radix,
+                numeric_scale,
+                datetime_precision,
+                comment,
                 is_nullable,
                 ordinal_position
             FROM information_schema.columns
