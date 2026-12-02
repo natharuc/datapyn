@@ -7,7 +7,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
         Arc, Mutex,
     },
     thread,
@@ -15,6 +15,10 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 use tokio::sync::oneshot;
+
+#[path = "runtime_lifecycle.rs"]
+mod lifecycle;
+use lifecycle::RuntimeLifecycle;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 // Match the Python supervisor limit and reject before writing to its pipe.
@@ -61,6 +65,19 @@ impl std::ops::Deref for RuntimeRequestError {
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RuntimeRequestError>>>>>;
 
+fn request_timeout() -> RuntimeRequestError {
+    "Python request timed out; the execution may still be running. Use Cancel to stop it.".into()
+}
+
+fn startup_timeout(timeout: Duration) -> RuntimeRequestError {
+    RuntimeRequestError {
+        code: "runtime_startup_timeout".into(),
+        message: "O ambiente Python não respondeu durante a inicialização. Tente novamente para reiniciá-lo.".into(),
+        details: Some(json!({"startup_stage":"handshake","timeout_ms":timeout.as_millis()})),
+        error_info: None,
+    }
+}
+
 async fn wait_for_response(
     method: &str,
     deadline: tokio::time::Instant,
@@ -77,10 +94,7 @@ async fn wait_for_response(
     match tokio::time::timeout_at(deadline, receiver).await {
         Ok(Ok(result)) => result,
         Ok(Err(_)) => Err("Python runtime disconnected".into()),
-        Err(_) => Err(
-            "Python request timed out; the execution may still be running. Use Cancel to stop it."
-                .into(),
-        ),
+        Err(_) => Err(request_timeout()),
     }
 }
 
@@ -121,7 +135,7 @@ impl Backend {
                 .map_err(|_| "Runtime state unavailable")?;
             if current
                 .as_ref()
-                .is_some_and(|client| client.closed.load(Ordering::Acquire))
+                .is_some_and(|client| client.lifecycle.is_closed())
             {
                 current.take();
             }
@@ -131,6 +145,31 @@ impl Backend {
             Arc::clone(current.as_ref().ok_or("Runtime failed to start")?)
         };
         client.request(method, params).await
+    }
+
+    pub async fn restart_startup(&self) -> Result<bool, String> {
+        let previous = {
+            let mut current = self
+                .client
+                .lock()
+                .map_err(|_| "Runtime state unavailable")?;
+            if current
+                .as_ref()
+                .is_some_and(|client| client.lifecycle.abort_startup())
+            {
+                current.take()
+            } else {
+                None
+            }
+        };
+        if let Some(client) = previous {
+            tauri::async_runtime::spawn_blocking(move || client.stop())
+                .await
+                .map_err(|error| error.to_string())?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     }
 
     pub fn shutdown(&self) {
@@ -269,7 +308,7 @@ struct RuntimeClient {
     stdin: Mutex<Option<ChildStdin>>,
     pending: Pending,
     next_id: AtomicU64,
-    closed: Arc<AtomicBool>,
+    lifecycle: Arc<RuntimeLifecycle>,
     #[cfg(windows)]
     _job: windows_job::Job,
     #[cfg(test)]
@@ -334,9 +373,9 @@ impl RuntimeClient {
         let stdout = child.stdout.take().ok_or("Python stdout unavailable")?;
         let stderr = child.stderr.take().ok_or("Python stderr unavailable")?;
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
-        let closed = Arc::new(AtomicBool::new(false));
+        let lifecycle = Arc::new(RuntimeLifecycle::default());
         let reader_pending = Arc::clone(&pending);
-        let reader_closed = Arc::clone(&closed);
+        let reader_lifecycle = Arc::clone(&lifecycle);
         thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
@@ -361,11 +400,15 @@ impl RuntimeClient {
                     }
                 }
             }
-            reader_closed.store(true, Ordering::Release);
+            reader_lifecycle.close();
             fail_pending(&reader_pending, "Python runtime disconnected");
-            emit(
-                json!({"event":"backend.exited", "payload":{"message":"Python runtime disconnected"}}),
-            );
+            // Initial callers receive their request error directly. A late EOF
+            // from a discarded startup attempt must not invalidate its retry.
+            if reader_lifecycle.has_completed_startup() {
+                emit(
+                    json!({"event":"backend.exited", "payload":{"message":"Python runtime disconnected"}}),
+                );
+            }
         });
         thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
@@ -377,7 +420,7 @@ impl RuntimeClient {
             stdin: Mutex::new(Some(stdin)),
             pending,
             next_id: AtomicU64::new(1),
-            closed,
+            lifecycle,
             #[cfg(windows)]
             _job: job,
             #[cfg(test)]
@@ -390,7 +433,17 @@ impl RuntimeClient {
         method: String,
         params: Value,
     ) -> Result<Value, RuntimeRequestError> {
-        if self.closed.load(Ordering::Acquire) {
+        self.request_with_timeout(method, params, REQUEST_TIMEOUT)
+            .await
+    }
+
+    async fn request_with_timeout(
+        self: &Arc<Self>,
+        method: String,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, RuntimeRequestError> {
+        if self.lifecycle.is_closed() {
             return Err("Python runtime disconnected".into());
         }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
@@ -405,7 +458,7 @@ impl RuntimeClient {
             .lock()
             .map_err(|_| "Runtime requests unavailable")?
             .insert(id, sender);
-        let deadline = tokio::time::Instant::now() + REQUEST_TIMEOUT;
+        let deadline = tokio::time::Instant::now() + timeout;
         let writer = Arc::clone(self);
         let write_task = tauri::async_runtime::spawn_blocking(move || {
             let mut input = writer
@@ -423,7 +476,7 @@ impl RuntimeClient {
             Err(_) => {
                 // A stalled transport cannot deliver a later Cancel command.
                 // Stop the broker without waiting on the blocked stdin mutex.
-                self.closed.store(true, Ordering::Release);
+                self.lifecycle.close();
                 let stalled = Arc::clone(self);
                 let _ = tauri::async_runtime::spawn_blocking(move || stalled.stop()).await;
                 Err(
@@ -438,7 +491,11 @@ impl RuntimeClient {
             }
             return Err(error.into());
         }
-        let response = wait_for_response(&method, deadline, receiver).await;
+        let response = if method == "system.info" {
+            self.wait_for_startup(deadline, receiver, timeout).await
+        } else {
+            wait_for_response(&method, deadline, receiver).await
+        };
         if response.is_err() {
             if let Ok(mut pending) = self.pending.lock() {
                 pending.remove(&id);
@@ -447,8 +504,36 @@ impl RuntimeClient {
         response
     }
 
+    async fn wait_for_startup(
+        self: &Arc<Self>,
+        deadline: tokio::time::Instant,
+        receiver: oneshot::Receiver<Result<Value, RuntimeRequestError>>,
+        timeout: Duration,
+    ) -> Result<Value, RuntimeRequestError> {
+        match tokio::time::timeout_at(deadline, receiver).await {
+            Ok(Ok(Ok(value))) => {
+                let supported = value.get("protocol_version").and_then(Value::as_u64) == Some(1);
+                if self.lifecycle.is_closed() || (supported && !self.lifecycle.complete_startup()) {
+                    Err("Python runtime stopped".into())
+                } else {
+                    // The interface reports incompatible/malformed metadata;
+                    // it must not make this process ineligible for a retry.
+                    Ok(value)
+                }
+            }
+            Ok(Ok(Err(error))) => Err(error),
+            Ok(Err(_)) => Err("Python runtime disconnected".into()),
+            // A slow first extraction may still finish. Only the explicit
+            // splash retry discards an unready process, never this deadline.
+            Err(_) if self.lifecycle.is_starting() => Err(startup_timeout(timeout)),
+            Err(_) => {
+                Err("A consulta ao ambiente Python excedeu o tempo limite. Tente novamente.".into())
+            }
+        }
+    }
+
     fn stop(&self) {
-        self.closed.store(true, Ordering::Release);
+        self.lifecycle.close();
         // write_all may hold this lock while the broker stops reading. Never
         // wait for it here: killing the child below also releases that writer.
         if let Ok(mut input) = self.stdin.try_lock() {
@@ -685,6 +770,10 @@ mod windows_job {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "runtime_startup_tests.rs"]
+mod startup_tests;
 
 #[cfg(test)]
 mod tests {

@@ -388,10 +388,11 @@ async fn splash_publish(
 }
 
 #[tauri::command]
-fn splash_retry(
+async fn splash_retry(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     state: State<'_, SplashLifecycle>,
+    backend: State<'_, runtime::Backend>,
 ) -> Result<SplashSnapshot, String> {
     require_local_window(&window, &["splash"])?;
     let (mut snapshot, retry) = {
@@ -404,16 +405,18 @@ fn splash_retry(
     };
     if retry {
         let _ = window.emit("splash-state", &snapshot);
-        let delivered = app
-            .get_webview_window("main")
-            .ok_or_else(|| "Main window unavailable".to_string())
-            .and_then(|main| {
-                main.emit("splash-retry", &snapshot)
-                    .map_err(|error| error.to_string())
-            });
+        let delivered = async {
+            backend.restart_startup().await?;
+            let main = app
+                .get_webview_window("main")
+                .ok_or_else(|| "Main window unavailable".to_string())?;
+            main.emit("splash-retry", &snapshot)
+                .map_err(|error| error.to_string())
+        }
+        .await;
         if let Err(error) = delivered {
             snapshot.phase = SplashPhase::Error;
-            snapshot.message = format!("Não foi possível reiniciar a interface: {error}");
+            snapshot.message = format!("Não foi possível iniciar novamente: {error}");
             *state
                 .latest
                 .lock()
