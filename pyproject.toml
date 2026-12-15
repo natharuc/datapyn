@@ -81,7 +81,7 @@ constraint-dependencies = [
     # Remove distrusted roots from the bundled TLS trust store.
     "certifi>=2026.10.19",
     # Security fixes for the audit cache's cross-process locks.
-    "filelock>=4.2.1,<5",
+    "filelock>=4.3.0,<5",
 ]
 override-dependencies = [
     "msgpack>=1.2.3,<2",
