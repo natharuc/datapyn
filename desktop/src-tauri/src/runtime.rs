@@ -18,12 +18,16 @@ use tokio::sync::oneshot;
 
 #[path = "runtime_lifecycle.rs"]
 mod lifecycle;
+#[path = "runtime_startup_progress.rs"]
+mod startup_progress;
 use crate::runtime_location::runtime_command;
 #[cfg(windows)]
 use crate::windows_job;
 use lifecycle::RuntimeLifecycle;
+use startup_progress::StartupProgress;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+pub(crate) const STARTUP_TIMEOUT_CODE: &str = "runtime_startup_timeout";
 // Match the Python supervisor limit and reject before writing to its pipe.
 const MAX_REQUEST_BYTES: usize = 24 * 1024 * 1024;
 #[derive(Debug, Clone, serde::Serialize)]
@@ -72,11 +76,12 @@ fn request_timeout() -> RuntimeRequestError {
     "Python request timed out; the execution may still be running. Use Cancel to stop it.".into()
 }
 
-fn startup_timeout(timeout: Duration) -> RuntimeRequestError {
+fn startup_timeout(timeout: Duration, progress: &StartupProgress) -> RuntimeRequestError {
+    let (stage, description) = progress.last_confirmed();
     RuntimeRequestError {
-        code: "runtime_startup_timeout".into(),
-        message: "O ambiente Python não respondeu durante a inicialização. Tente novamente para reiniciá-lo.".into(),
-        details: Some(json!({"startup_stage":"handshake","timeout_ms":timeout.as_millis()})),
+        code: STARTUP_TIMEOUT_CODE.into(),
+        message: format!("O Python não respondeu durante a inicialização. A última etapa confirmada foi {description}."),
+        details: Some(json!({"startup_stage":stage,"timeout_ms":timeout.as_millis()})),
         error_info: None,
     }
 }
@@ -318,6 +323,7 @@ struct RuntimeClient {
     pending: Pending,
     next_id: AtomicU64,
     lifecycle: Arc<RuntimeLifecycle>,
+    startup_progress: Arc<StartupProgress>,
     #[cfg(windows)]
     _job: windows_job::Job,
     #[cfg(test)]
@@ -419,9 +425,13 @@ impl RuntimeClient {
                 );
             }
         });
+        let startup_progress = Arc::new(StartupProgress::default());
+        let stderr_progress = Arc::clone(&startup_progress);
         thread::spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                eprintln!("DataPyn runtime: {line}");
+                if !stderr_progress.observe(&line) {
+                    eprintln!("DataPyn runtime: {line}");
+                }
             }
         });
         Ok(Self {
@@ -430,6 +440,7 @@ impl RuntimeClient {
             pending,
             next_id: AtomicU64::new(1),
             lifecycle,
+            startup_progress,
             #[cfg(windows)]
             _job: job,
             #[cfg(test)]
@@ -534,7 +545,9 @@ impl RuntimeClient {
             Ok(Err(_)) => Err("Python runtime disconnected".into()),
             // A slow first extraction may still finish. Only the explicit
             // splash retry discards an unready process, never this deadline.
-            Err(_) if self.lifecycle.is_starting() => Err(startup_timeout(timeout)),
+            Err(_) if self.lifecycle.is_starting() => {
+                Err(startup_timeout(timeout, &self.startup_progress))
+            }
             Err(_) => {
                 Err("A consulta ao ambiente Python excedeu o tempo limite. Tente novamente.".into())
             }

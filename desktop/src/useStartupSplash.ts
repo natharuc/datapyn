@@ -11,7 +11,9 @@ export function useStartupSplash(input:Readiness){
   const retry=useRef(input.onRetry);retry.current=input.onRetry;
   useEffect(()=>{if(snapshot.attempt !== handledAttempt){retry.current();setHandledAttempt(snapshot.attempt);}},[snapshot.attempt,handledAttempt]);
   const phase=startupPhase({runtime:input.runtime,error:input.profileError,profile:input.profile,layout:input.layout,editor:input.editor,files:input.files});
-  const error=input.profileError ? `Não foi possível restaurar seu workspace. ${input.profileError}` : `Não foi possível iniciar o ambiente Python. ${input.runtimeError}`;
+  const error=input.profileError
+    ? `Não foi possível restaurar seu workspace. ${input.profileError}`
+    : input.runtimeError || "Não foi possível iniciar o ambiente Python.";
   useEffect(()=>{
     if(snapshot.attempt !== handledAttempt || snapshot.phase === "error" || snapshot.phase === "ready")return;
     void publishStartup(phase,phase === "error" ? translate(error) : undefined).catch(()=>{});

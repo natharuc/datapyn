@@ -38,7 +38,8 @@ class Client:
         self.sequence = 0
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
-        threading.Thread(target=self._read_errors, daemon=True).start()
+        self.error_reader = threading.Thread(target=self._read_errors, daemon=True)
+        self.error_reader.start()
 
     def _read(self):
         try:
@@ -132,6 +133,7 @@ class Client:
                 self.process.kill()
                 self.process.wait(timeout=10)
         self.reader.join(timeout=2)
+        self.error_reader.join(timeout=2)
         for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
             stream.close()
         self.state_directory.cleanup()
@@ -167,6 +169,23 @@ def test_protocol_validation_and_qt_free_dependencies(client):
         "pd.DataFrame({'qt_loaded': [any(name.startswith('PyQt6') for name in sys.modules)]})"
     )
     assert client.page(finished)["rows"] == [[False]]
+
+
+def test_startup_reports_fixed_milestones_once_on_stderr():
+    client = Client()
+    try:
+        assert client.request("system.info", {"ignored": "private query text"})["protocol_version"] == 1
+        client.session()
+        assert client.request("system.info")["protocol_version"] == 1
+    finally:
+        client.close()
+
+    assert [line.strip() for line in client.diagnostics if line.startswith("DATAPYN_STARTUP:")] == [
+        "DATAPYN_STARTUP:python_entry",
+        "DATAPYN_STARTUP:imports_ready",
+        "DATAPYN_STARTUP:supervisor_ready",
+        "DATAPYN_STARTUP:handshake_received",
+    ]
 
 
 def test_sql_python_namespace_schema_and_multi_result_names(client):

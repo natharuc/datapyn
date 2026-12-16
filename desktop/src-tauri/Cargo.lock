@@ -672,6 +672,8 @@ version = "1.3.0"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

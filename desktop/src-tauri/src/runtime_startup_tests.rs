@@ -163,7 +163,7 @@ fn initial_timeout_keeps_the_process_alive_until_explicit_retry() {
         .unwrap_err();
     assert_eq!(error.code, "runtime_startup_timeout");
     assert!(!error.message.contains("Cancel"));
-    assert_eq!(error.details.unwrap()["startup_stage"], "handshake");
+    assert_eq!(error.details.unwrap()["startup_stage"], "process_started");
     assert!(!fixture.client.lifecycle.is_closed());
     assert!(fixture
         .client

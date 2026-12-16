@@ -9,8 +9,6 @@ import queue
 import sys
 import threading
 
-from .stdio import detach_child_stdin
-
 MAX_REQUEST_BYTES = 24 * 1024 * 1024
 
 
@@ -61,6 +59,18 @@ class ProtocolWriter:
         self._thread.join(timeout=2)
 
 
+def _report_startup_stage(stage: str):
+    stream = sys.stderr
+    if stream is None:
+        return
+    try:
+        stream.write(f"DATAPYN_STARTUP:{stage}\n")
+        stream.flush()
+    except (OSError, ValueError):
+        # Diagnostics must never prevent the protocol from starting.
+        pass
+
+
 def main():
     multiprocessing.freeze_support()
     if sys.argv[1:2] == ["--forget-command"]:  # The Windows uninstaller.
@@ -74,13 +84,19 @@ def main():
     if "--mcp-stdio" in sys.argv[1:]:
         from .mcp_stdio import main as mcp_main
         return mcp_main()
+    _report_startup_stage("python_entry")
     from .supervisor import Supervisor
+    from .stdio import detach_child_stdin
+    _report_startup_stage("imports_ready")
+
     child_stdin = detach_child_stdin()
     # Windows stdio defaults must not corrupt Unicode protocol data.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="strict")
     writer = ProtocolWriter(sys.stdout)
     supervisor = Supervisor(writer.emit)
+    _report_startup_stage("supervisor_ready")
+    awaiting_handshake = True
     try:
         while not supervisor.closing and not writer._broken.is_set():
             raw = sys.stdin.buffer.readline(MAX_REQUEST_BYTES + 1)
@@ -96,6 +112,9 @@ def main():
             except (UnicodeDecodeError, json.JSONDecodeError):
                 writer.emit({"id": None, "error": {"code": "parse_error", "message": "Invalid UTF-8 JSON request"}})
                 continue
+            if awaiting_handshake and isinstance(request, dict) and request.get("method") == "system.info":
+                _report_startup_stage("handshake_received")
+                awaiting_handshake = False
             supervisor.receive(request)
     except KeyboardInterrupt:
         pass

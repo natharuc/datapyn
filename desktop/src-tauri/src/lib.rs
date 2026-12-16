@@ -7,6 +7,7 @@ mod notification_activator;
 mod notification_identity;
 mod runtime;
 mod runtime_location;
+mod startup_telemetry;
 mod updater_channel;
 mod window_frame;
 #[cfg(windows)]
@@ -17,9 +18,10 @@ use serde_json::Value;
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Mutex,
     },
+    time::Instant,
 };
 use tauri::{Emitter, Manager, State};
 
@@ -90,6 +92,37 @@ struct SplashLifecycle {
     latest: Mutex<SplashSnapshot>,
     exiting: AtomicBool,
     publishing: tokio::sync::Mutex<()>,
+    reported_runtime_timeouts: AtomicU64,
+}
+
+impl SplashLifecycle {
+    fn new(version: String) -> Self {
+        Self {
+            latest: Mutex::new(SplashSnapshot::new(version)),
+            exiting: AtomicBool::new(false),
+            publishing: tokio::sync::Mutex::new(()),
+            reported_runtime_timeouts: AtomicU64::new(0),
+        }
+    }
+
+    fn runtime_attempt(&self) -> Option<u64> {
+        let latest = self.latest.lock().ok()?;
+        (!matches!(latest.phase, SplashPhase::Ready | SplashPhase::Error)).then_some(latest.attempt)
+    }
+
+    fn claim_runtime_timeout(&self, attempt: u64) -> bool {
+        let Ok(latest) = self.latest.lock() else {
+            return false;
+        };
+        if latest.attempt != attempt || latest.phase == SplashPhase::Ready {
+            return false;
+        }
+        // Store attempt + 1 so zero represents no report, including on first launch.
+        let report_number = attempt.saturating_add(1);
+        self.reported_runtime_timeouts
+            .fetch_max(report_number, Ordering::Relaxed)
+            < report_number
+    }
 }
 
 fn buffer_startup_files(
@@ -561,9 +594,27 @@ async fn backend_request(
     params: Option<Value>,
 ) -> Result<Value, runtime::RuntimeRequestError> {
     require_local_window(&window, &["main"])?;
-    state
-        .request(app, method, params.unwrap_or_else(|| serde_json::json!({})))
-        .await
+    let params = params.unwrap_or_else(|| serde_json::json!({}));
+    if method != "system.info" {
+        return state.request(app, method, params).await;
+    }
+
+    let splash = app.state::<SplashLifecycle>();
+    let Some(attempt) = splash.runtime_attempt() else {
+        return state.request(app, method, params).await;
+    };
+    let started = Instant::now();
+    let result = state.request(app.clone(), method, params).await;
+    if result
+        .as_ref()
+        .is_err_and(|error| error.code == runtime::STARTUP_TIMEOUT_CODE)
+        && splash.claim_runtime_timeout(attempt)
+    {
+        if let Ok(directory) = app.path().app_local_data_dir() {
+            startup_telemetry::report_timeout(directory, attempt, started.elapsed());
+        }
+    }
+    result
 }
 
 pub fn run() {
@@ -593,11 +644,7 @@ pub fn run() {
         ))))
         .manage(runtime::Backend::default())
         .manage(execution_notifications::NativeNotifications::default())
-        .manage(SplashLifecycle {
-            latest: Mutex::new(SplashSnapshot::new(env!("CARGO_PKG_VERSION").into())),
-            exiting: AtomicBool::new(false),
-            publishing: tokio::sync::Mutex::new(()),
-        })
+        .manage(SplashLifecycle::new(env!("CARGO_PKG_VERSION").into()))
         .setup(|app| {
             let handle = app.handle().clone();
             let origin = if cfg!(debug_assertions) {
@@ -768,7 +815,7 @@ mod update_tests {
     use super::{
         buffer_startup_files, collect_files, collect_opened_files, local_asset, local_popout,
         local_window_paths, logical_popout_layout, native_popout_label, popout_outer_position,
-        update_status, SplashPhase, SplashSnapshot,
+        update_status, SplashLifecycle, SplashPhase, SplashSnapshot,
     };
     use serde_json::json;
     use std::sync::{Arc, Barrier, Mutex};
@@ -967,6 +1014,26 @@ mod update_tests {
         assert!(!state.accepts(&SplashPhase::Ready, Some(0)));
         assert!(state.accepts(&SplashPhase::Workspace, Some(1)));
         assert!(!state.retry());
+    }
+
+    #[test]
+    fn startup_timeout_reports_once_per_current_attempt_and_stops_after_ready() {
+        let lifecycle = SplashLifecycle::new("1.57.0".into());
+        assert_eq!(lifecycle.runtime_attempt(), Some(0));
+        assert!(lifecycle.claim_runtime_timeout(0));
+        assert!(!lifecycle.claim_runtime_timeout(0));
+        {
+            let mut latest = lifecycle.latest.lock().unwrap();
+            latest.phase = SplashPhase::Error;
+            assert!(latest.retry());
+        }
+        assert_eq!(lifecycle.runtime_attempt(), Some(1));
+        assert!(!lifecycle.claim_runtime_timeout(0));
+        assert!(lifecycle.claim_runtime_timeout(1));
+        assert!(!lifecycle.claim_runtime_timeout(1));
+        lifecycle.latest.lock().unwrap().phase = SplashPhase::Ready;
+        assert_eq!(lifecycle.runtime_attempt(), None);
+        assert!(!lifecycle.claim_runtime_timeout(1));
     }
 
     #[test]

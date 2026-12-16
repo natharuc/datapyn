@@ -40,8 +40,15 @@ e mantém `schema_version: 1`, consentimento e limites existentes.
 
 ## Envio e falhas
 
+Se o Python não responde ao primeiro `system.info`, o aplicativo desktop
+registra `app_start` com status `failed` e código `timeout` diretamente no
+processo nativo. Ele lê o consentimento local e usa o endpoint configurado,
+com um envio assíncrono por tentativa e prazo de três segundos. A tela inicial
+mostra a última etapa confirmada do Python separadamente. Essa etapa é um
+diagnóstico local e não entra no evento.
+
 - Nenhum HTTP ou thread de envio é iniciado antes do consentimento.
-- O envio usa uma thread daemon independente das consultas e da interface.
+- Os demais eventos usam uma thread daemon no Python, independente das consultas e da interface.
 - A fila existe somente em memória, com até 256 eventos, lotes de até 50 e
   expiração de 24 horas. Eventos antigos são descartados primeiro.
 - Lotes com falha têm até três tentativas, com intervalo crescente a partir de
@@ -89,6 +96,10 @@ WHERE timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY version, database_type, status
 ORDER BY estimated_events DESC
 ```
+
+Para investigar timeouts de abertura, filtre as ocorrências recentes por versão
+e plataforma no painel. Procure `app_start`, status `failed` e erro `timeout`.
+Uma instalação pode gerar mais de uma ocorrência ao tentar iniciar novamente.
 
 Os limites gratuitos consultados em 28/10/2026 são 100 mil requisições/dia no
 [Workers](https://developers.cloudflare.com/workers/platform/pricing/), e 100 mil
