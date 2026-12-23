@@ -15,10 +15,12 @@ export interface ContextMenuItem {
   onSelect: () => void;
 }
 
-export function ContextMenu({ ownerDocument, anchor, returnFocus, label, items, onClose }: {
+export function ContextMenu({ ownerDocument, anchor, returnFocus, opener, label, items, onClose }: {
   ownerDocument: Document;
   anchor: MenuPoint;
   returnFocus?: HTMLElement | null;
+  /** A button that also closes the menu, so a press on it is not an outside press. */
+  opener?: HTMLElement;
   label: string;
   items: ContextMenuItem[];
   onClose: () => void;
@@ -28,6 +30,7 @@ export function ContextMenu({ ownerDocument, anchor, returnFocus, label, items, 
   const closeHandler = useRef(onClose); closeHandler.current = onClose;
   const restoring = useRef(true), closed = useRef(false);
   const [position, setPosition] = useState({ left: -10_000, top: -10_000 });
+  const marks = items.some(item => item.checked !== undefined || item.icon);
   function close(restore = true) {
     if (closed.current) return;
     closed.current = true; restoring.current = restore; closeHandler.current();
@@ -62,7 +65,10 @@ export function ContextMenu({ ownerDocument, anchor, returnFocus, label, items, 
   }, [ownerDocument, anchor.x, anchor.y]);
 
   useEffect(() => {
-    const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node)) close(false); };
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !opener?.contains(target)) close(false);
+    };
     const scroll = (event: Event) => { if (!menu.current?.contains(event.target as Node)) close(false); };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
@@ -108,7 +114,7 @@ export function ContextMenu({ ownerDocument, anchor, returnFocus, label, items, 
       <button ref={element => { buttons.current[index] = element; }} role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={item.checked} type="button" tabIndex={-1}
         disabled={item.disabled} className={item.danger ? "danger" : undefined}
         onClick={() => { if (!item.disabled) { close(); item.onSelect(); } }}>
-        {item.checked !== undefined ? <Check size={13} style={{visibility:item.checked ? "visible" : "hidden"}}/> : item.icon}<span>{item.label}</span>
+        {item.checked !== undefined ? <Check size={13} style={{visibility:item.checked ? "visible" : "hidden"}}/> : item.icon ?? (marks && <i className="context-menu-mark" aria-hidden="true"/>)}<span>{item.label}</span>
       </button>
     </div>)}
   </div>, ownerDocument.body);

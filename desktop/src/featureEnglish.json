@@ -528,5 +528,9 @@
   "{count} bits": "{count} bits",
   "{count} dígitos de fração de segundo": "{count} fractional second digits",
   "Dados da tabela": "Table data",
-  "Tabela e índices": "Table and indexes"
+  "Tabela e índices": "Table and indexes",
+  "Dados da conexão": "Connection details",
+  "As variáveis e os DataFrames dos blocos aparecem aqui.": "Variables and DataFrames from your blocks appear here.",
+  "Clique para inserir no editor. Duplo clique para inspecionar.": "Click to insert into the editor. Double-click to inspect.",
+  "Inspecionar {name}": "Inspect {name}"
 }

@@ -15,7 +15,7 @@ export function OutputPanel({session}:{session:SessionDocument}) {
         <span>{line.time}</span><span className="output-stream">{line.stream==="stderr"?"ERR":line.stream==="system"?"SYS":"OUT"}</span>
         {info?<div className="error-details-owner">{line.blockName&&<div className="output-block-name">{line.blockName}</div>}<ErrorDetails info={info}/></div>:<pre>{line.text}</pre>}
       </div>;
-    }):<div className="output-empty"><Terminal size={19}/><span>{t("Sem saída.")}</span></div>}
+    }):<div className="output-empty"><Terminal size={19}/><span>{t("Textos impressos pelo Python e erros aparecem aqui.")}</span></div>}
     <div ref={end}/>
   </div>;
 }

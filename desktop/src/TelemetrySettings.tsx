@@ -27,7 +27,7 @@ export function TelemetrySettings({query = ""}: {query?: string}) {
     {status && <p className="form-hint">{t("Na fila")}: {status.queued} · {t("Enviados")}: {status.sent}</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
     {saved && <p role="status">{t("Telemetria salva.")}</p>}
-    <div><button type="button" disabled={!status || busy} onClick={async () => {
+    <div><button type="button" className="secondary-button" disabled={!status || busy} onClick={async () => {
       setBusy(true); setError(""); setSaved(false);
       try {setStatus(await runtime.request<TelemetryStatus>("telemetry.settings.set", {enabled, endpoint})); setSaved(true);}
       catch (failure) {setError(errorText(failure));}

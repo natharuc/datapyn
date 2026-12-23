@@ -10,6 +10,10 @@
 .database-icon[data-database=cosmosdb] { --database-icon-source: url("./assets/databases/cosmosdb.svg"); }
 .database-icon[data-database=mongodb] { --database-icon-source: url("./assets/databases/mongodb.svg"); }
 .database-icon-mask { display: block; width: 100%; height: 100%; background-color: currentColor; mask-image: var(--database-icon-source); mask-repeat: no-repeat; mask-position: center; mask-size: contain; mask-mode: alpha; -webkit-mask-image: var(--database-icon-source); -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; -webkit-mask-size: contain; }
+/* These two files carry the wordmark below the animal. At 16px only the animal is legible:
+   clip the letters away and enlarge what is left to fill the slot. */
+.database-icon[data-database=mysql] > * { clip-path: polygon(57% 15%, 98% 15%, 98% 57%, 91.5% 57%, 91.5% 52.6%, 57% 52.6%); transform-origin: 0 0; transform: translate(-143.75%, -39%) scale(2.5); }
+.database-icon[data-database=mariadb] > * { clip-path: inset(0 0 27% 0); transform-origin: 0 0; transform: translate(-4.7%, 8.3%) scale(1.04); }
 .database-icon .database-icon-light { display: none; }
 :root[data-theme=light] .database-icon .database-icon-dark { display: none; }
 :root[data-theme=light] .database-icon .database-icon-light { display: block; }

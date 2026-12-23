@@ -23,7 +23,7 @@ try{
   for(const locale of ["pt-BR","en-US"]){
     await page.goto(`${address}?locale=${locale}`);await page.waitForFunction(()=>window.__CLOSED_TABS_TEST__?.snapshot().runtimeStatus==="ready");
     await page.locator(".new-session:not([disabled])").waitFor();await editorReady();
-    const labels=await page.evaluate(()=>Object.fromEntries(["Mais","Reabrir aba fechada","Salvar alterações?","Voltar","Descartar","Fechar todas","Fechar análises","Descartar e fechar","Atalhos","Configurações","Atualizar schema","Atalho","Fechar","Reabrir aba fechada"].map(text=>[text,window.__CLOSED_TABS_TEST__.translate(text)])));
+    const labels=await page.evaluate(()=>Object.fromEntries(["Mais","Opções da aba","Reabrir aba fechada","Salvar alterações?","Voltar","Descartar","Fechar todas","Fechar análises","Descartar e fechar","Atalhos","Configurações","Atualizar schema","Atalho","Fechar","Reabrir aba fechada"].map(text=>[text,window.__CLOSED_TABS_TEST__.translate(text)])));
     await page.getByRole("button",{name:labels.Mais,exact:true}).click();
     assert.equal(await page.getByRole("menuitem",{name:labels["Reabrir aba fechada"],exact:true}).isDisabled(),true);
     await page.keyboard.press("Escape");
@@ -53,11 +53,11 @@ try{
     await page.getByRole("button",{name:labels.Mais,exact:true}).click();await page.getByRole("menuitem",{name:labels["Reabrir aba fechada"],exact:true}).click();await count(0);await editorReady();
     assert.deepEqual(await titles(),["Recovered analysis","Second analysis"]);
     await page.getByRole("button",{name:"Fechar Second analysis",exact:true}).click();await count(1);
-    await page.locator(".session-tab").first().click({button:"right"});await page.locator(".tab-context").getByRole("button",{name:labels["Reabrir aba fechada"],exact:true}).click();await count(0);await editorReady();
+    await page.locator(".session-tab").first().click({button:"right"});await page.getByRole("menu",{name:labels["Opções da aba"],exact:true}).getByRole("menuitem",{name:labels["Reabrir aba fechada"],exact:true}).click();await count(0);await editorReady();
     assert.deepEqual(await titles(),["Recovered analysis","Second analysis"]);
 
     // The actual tab context menu closes a group; repeated shortcuts unwind LIFO.
-    await page.locator(".session-tab").last().click({button:"right"});await page.locator(".tab-context").getByRole("button",{name:labels["Fechar todas"],exact:true}).click();
+    await page.locator(".session-tab").last().click({button:"right"});await page.getByRole("menu",{name:labels["Opções da aba"],exact:true}).getByRole("menuitem",{name:labels["Fechar todas"],exact:true}).click();
     const bulk=page.getByRole("dialog",{name:labels["Fechar análises"],exact:true});await bulk.waitFor();
     await bulk.getByRole("button",{name:labels["Descartar e fechar"],exact:true}).click();await count(2);await editorReady();
     await focusEditor();await page.keyboard.press("Control+Shift+t");await count(1);await editorReady();assert.deepEqual(await titles(),["Second analysis"]);

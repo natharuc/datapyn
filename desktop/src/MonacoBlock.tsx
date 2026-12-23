@@ -36,13 +36,14 @@ import { bindEditorFontZoom, editorFontOptions } from "./editorFont";
 monaco.editor.defineTheme("datapyn", {
   base: "vs-dark", inherit: true,
   rules: [{ token: "keyword", foreground: "8eaeff" }, { token: "string", foreground: "80c9a0" },
+    { token: "string.sql", foreground: "80c9a0" }, { token: "predefined.sql", foreground: "c9b0ee" }, { token: "operator.sql", foreground: "a7abb3" },
     { token: "number", foreground: "e7b775" }, { token: "comment", foreground: "657791" }],
   colors: { "editor.background": "#1e2024", "editor.foreground": "#d8dce3", "editorLineNumber.foreground": "#7a808b",
     "editorLineNumber.activeForeground": "#b5bdc8", "editor.lineHighlightBackground": "#282c33", "editor.selectionBackground": "#3b5067",
     "editorCursor.foreground": "#b8c9da", "editorIndentGuide.background1": "#343840", "editorWidget.background": "#252930" },
 });
 
-monaco.editor.defineTheme("datapyn-light",{base:"vs",inherit:true,rules:[{token:"keyword",foreground:"2854c5"},{token:"string",foreground:"187442"},{token:"number",foreground:"a65508"},{token:"comment",foreground:"778497"}],colors:{"editor.background":"#ffffff","editor.foreground":"#243047","editorLineNumber.foreground":"#a6b0c0","editorLineNumber.activeForeground":"#53647e","editor.lineHighlightBackground":"#f6f8fc","editor.selectionBackground":"#d7e4ff","editorCursor.foreground":"#3369ff","editorIndentGuide.background1":"#e8edf5","editorWidget.background":"#f4f7fc"}});
+monaco.editor.defineTheme("datapyn-light",{base:"vs",inherit:true,rules:[{token:"keyword",foreground:"2854c5"},{token:"string",foreground:"187442"},{token:"string.sql",foreground:"187442"},{token:"predefined.sql",foreground:"7a3fb0"},{token:"operator.sql",foreground:"536174"},{token:"number",foreground:"a65508"},{token:"comment",foreground:"778497"}],colors:{"editor.background":"#ffffff","editor.foreground":"#243047","editorLineNumber.foreground":"#a6b0c0","editorLineNumber.activeForeground":"#53647e","editor.lineHighlightBackground":"#f6f8fc","editor.selectionBackground":"#d7e4ff","editorCursor.foreground":"#3369ff","editorIndentGuide.background1":"#e8edf5","editorWidget.background":"#f4f7fc"}});
 let activeTheme="datapyn";
 function applyTheme(preferences?:EditorPreferences,view:Window=window){const name=preferences?.theme==="light"||(preferences?.theme==="system"&&view.matchMedia("(prefers-color-scheme: light)").matches)?"datapyn-light":"datapyn";if(name!==activeTheme){monaco.editor.setTheme(name);activeTheme=name;}}
 

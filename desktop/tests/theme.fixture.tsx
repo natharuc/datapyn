@@ -42,13 +42,12 @@ function ThemeFixture() {
     <div className="preview-grid">
       <section className="preview-panel connections-sidebar">
         <div className="connections-active"><Database size={15}/><div><strong>GREEN</strong><small>mysql · green</small></div></div>
-        <div className="connections-toolbar"><strong>Conexões</strong><button className="icon-button"><RefreshCw size={14}/></button></div>
+        <div className="connections-toolbar"><button className="connections-new"><Plus size={14}/><span>Nova conexão</span></button><button className="icon-button"><RefreshCw size={14}/></button></div>
         <div className="connections-search"><Search size={14}/><input aria-label="Buscar conexões" placeholder="Buscar conexões"/><button className="icon-button"><Star size={14}/></button></div>
         <div className="connection-tree-row group"><Folder size={14}/><span>MAG</span></div><div className="connection-tree-row selected active"><Database size={14}/><span>GREEN</span></div>
       </section>
       <section className="preview-panel object-explorer">
-        <div className="explorer-toolbar"><strong>Object Explorer</strong><button className="icon-button"><RefreshCw size={14}/></button></div>
-        <div className="explorer-search"><Search size={14}/><input aria-label="Filtrar objetos" placeholder="Filtrar objetos…"/></div>
+        <div className="explorer-search"><Search size={14}/><input aria-label="Filtrar objetos" placeholder="Filtrar objetos…"/><button className="icon-button"><RefreshCw size={14}/></button></div>
         <div className="explorer-row selected"><Database size={14}/><span>banco107atual</span></div><div className="explorer-row schema"><Folder size={14}/><span>financeiro</span></div>
         <p className="explorer-hint">Objetos do banco selecionado.</p>
       </section>

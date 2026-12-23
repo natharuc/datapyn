@@ -10,7 +10,7 @@ import "./docking.css";
 import { DockPanelVisibility } from "./dockPanelVisibility";
 
 export type { PanelId, BottomPanelId, DockingControls } from "./dockingLayout";
-const titles: Record<PanelId, string> = { editor: "Análise", connections: "Conexões", explorer: "Object Explorer", results: "Resultados", summary: "Resumo", output: "Saída", pyniaOutput: "Pynia Output", variables: "Variáveis", pynia: "Pynia" };
+const titles: Record<PanelId, string> = { editor: "Análise", connections: "Conexões", explorer: "Explorador", results: "Resultados", summary: "Resumo", output: "Saída", pyniaOutput: "Pynia Output", variables: "Variáveis", pynia: "Pynia" };
 const Content = createContext<Partial<Record<PanelId, ReactNode>>>({});
 const Controls = createContext<DockingControls | undefined>(undefined);
 const Notices = createContext<(message: string) => void>(() => {});
