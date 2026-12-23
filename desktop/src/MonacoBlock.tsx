@@ -145,8 +145,13 @@ export const MonacoBlock = memo(function MonacoBlock({ id, code, language, heigh
     const overflowHost = host.ownerDocument.createElement("div");
     overflowHost.className = "datapyn-monaco-overflow monaco-editor";
     host.ownerDocument.body.appendChild(overflowHost);
+    // React keeps the outer element when its panel changes windows, but Monaco rejects elements
+    // created by a window that is gone. Every editor mounts on an element of the current document.
+    const mount = host.ownerDocument.createElement("div");
+    mount.style.cssText = "width:100%;height:100%";
+    host.appendChild(mount);
     let editor: monaco.editor.IStandaloneCodeEditor;
-    try { editor = monaco.editor.create(host, {
+    try { editor = monaco.editor.create(mount, {
       model: record.model, theme: activeTheme, fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace", ...editorFontOptions(preferences?.fontSize),
       minimap: { enabled: false }, automaticLayout: true,
       scrollBeyondLastLine: false, overviewRulerLanes: 0, hideCursorInOverviewRuler: true,
@@ -157,7 +162,7 @@ export const MonacoBlock = memo(function MonacoBlock({ id, code, language, heigh
       mouseWheelZoom:false, wordBasedSuggestions:"off", quickSuggestions:{other:true,comments:false,strings:false},quickSuggestionsDelay:35,
       suggestOnTriggerCharacters:true,suggest: { insertMode: "replace",matchOnWordStartOnly:false,showIcons:true },
       fixedOverflowWidgets: true, overflowWidgetsDomNode: overflowHost,
-    }); } catch (error) { overflowHost.remove(); throw error; }
+    }); } catch (error) { overflowHost.remove(); mount.remove(); throw error; }
     const editorNode = editor.getDomNode();
     const syncOverflowTheme = () => { overflowHost.className = `datapyn-monaco-overflow ${editorNode?.className ?? "monaco-editor"}`; };
     syncOverflowTheme();
@@ -206,7 +211,7 @@ export const MonacoBlock = memo(function MonacoBlock({ id, code, language, heigh
     // Hidden desktop webviews may suspend animation frames. The microtask
     // follows creation, restored cursor state and the preference effects.
     queueMicrotask(()=>{if(record.editor === editor)callbacks.current.onReady?.(id);});
-    return () => { overflowTheme.disconnect();clearTimeout(viewTimer);selectionView.dispose();scrollView.dispose();captureEditorViewState(id);changed.dispose(); focused.dispose(); blurred.dispose();completionKeys.dispose();manualSuggestAction.dispose();cursor.dispose();removeFontZoom();fontActions.forEach(action => action.dispose()); completionGates.get(id)?.cancel();inlineGates.get(id)?.cancel(); record.viewState = editor.saveViewState(); record.editor = undefined; record.container = undefined; try { editor.dispose(); } finally { overflowHost.remove(); } };
+    return () => { overflowTheme.disconnect();clearTimeout(viewTimer);selectionView.dispose();scrollView.dispose();captureEditorViewState(id);changed.dispose(); focused.dispose(); blurred.dispose();completionKeys.dispose();manualSuggestAction.dispose();cursor.dispose();removeFontZoom();fontActions.forEach(action => action.dispose()); completionGates.get(id)?.cancel();inlineGates.get(id)?.cancel(); record.viewState = editor.saveViewState(); record.editor = undefined; record.container = undefined; try { editor.dispose(); } finally { overflowHost.remove(); mount.remove(); } };
     // Creating a new widget for a changed code prop discards undo history.
     // The separate effect below synchronizes external edits into the stable model.
     // eslint-disable-next-line react-hooks/exhaustive-deps
