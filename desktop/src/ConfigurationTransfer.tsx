@@ -2,7 +2,7 @@ import {useState} from "react";
 import {open} from "@tauri-apps/plugin-dialog";
 import {Download,FolderOpen,LoaderCircle,Upload} from "lucide-react";
 import {errorText,isDesktop} from "./runtime";
-import {useTranslation} from "./i18n";
+import {translateCount,useTranslation} from "./i18n";
 import type {ConfigurationDefaults} from "./configurationDefaults";
 
 export interface ConfigurationFile {name:string;category:string;bytes:number}
@@ -33,7 +33,7 @@ export function ConfigurationTransfer({actions}:{actions:ConfigurationTransferAc
     const path=await open({directory:true,multiple:false,title:t(importing ? "Importar pasta de configurações PyQt6" : "Exportar configurações para uma pasta vazia")});
     if(typeof path !== "string")return;
     if(importing){const value=await actions.inspect(path);setPreview({path,value});}
-    else{const result=await actions.export(path);setPreview(undefined);setWarnings(result.warnings ?? []);setMessage(t("Configurações exportadas: {count} arquivos.",{count:result.files.length}));}
+    else{const result=await actions.export(path);setPreview(undefined);setWarnings(result.warnings ?? []);setMessage(translateCount(result.files.length,"Configurações exportadas: {count} arquivo.","Configurações exportadas: {count} arquivos."));}
   };
   return <section className="configuration-transfer">
     <p>{t("Importe a pasta do workspace do PyQt6 ou exporte os arquivos compatíveis para uma pasta vazia.")}</p>
@@ -48,13 +48,13 @@ export function ConfigurationTransfer({actions}:{actions:ConfigurationTransferAc
     {preview && <div className="configuration-preview">
       <h3><FolderOpen size={16}/>{t("Revisar importação")}</h3><code>{preview.path}</code>
       <ul>{preview.value.files.map(file=><li key={file.name}><span>{file.name}</span><small>{(file.bytes/1024).toLocaleString(undefined,{maximumFractionDigits:1})} KiB</small></li>)}</ul>
-      {preview.value.warnings.length>0 && <ul className="form-hint">{preview.value.warnings.map((warning,index)=><li key={index}>{warning}</li>)}</ul>}
+      {preview.value.warnings.length>0 && <ul className="form-hint">{preview.value.warnings.map((warning,index)=><li key={index}>{t(warning)}</li>)}</ul>}
       {preview.value.excluded_files.length>0 && <p className="form-hint">{t("Arquivos de sessões e dados ficam fora da transferência de configurações.")}</p>}
       <p>{t("A importação aplica estas configurações ao workspace atual.")}</p>
       <div className="configuration-actions"><button className="secondary-button" disabled={working} onClick={()=>setPreview(undefined)}>{t("Cancelar")}</button><button className="primary-button" disabled={disabled || !preview.value.files.length} onClick={()=>void action(async()=>{await actions.import(preview.path,preview.value);setPreview(undefined);setMessage(t("Configurações importadas e aplicadas."));})}>{t("Confirmar importação")}</button></div>
     </div>}
     {message && <p role="status" className="form-hint">{message}</p>}
-    {warnings.length>0 && <ul className="form-hint">{warnings.map((warning,index)=><li key={index}>{warning}</li>)}</ul>}
-    {error && <p role="alert" className="form-error">{error}</p>}
+    {warnings.length>0 && <ul className="form-hint">{warnings.map((warning,index)=><li key={index}>{t(warning)}</li>)}</ul>}
+    {error && <p role="alert" className="form-error">{t(error)}</p>}
   </section>;
 }

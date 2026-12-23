@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { connectionStringFormats, formatConnectionString, parseConnectionPairs, parseConnectionString, PASSWORD_PLACEHOLDER } from "./connectionStrings";
+import { parseEndpoint } from "./documentConnectionStrings";
 import type { ConnectionConfig } from "./workspace";
 
 const profile = (db_type: ConnectionConfig["db_type"]): ConnectionConfig => ({ db_type, host: "analytics.example", port: db_type === "sqlserver" ? 1433 : db_type === "postgresql" ? 5432 : db_type === "databricks" ? 443 : 3306,
@@ -123,6 +124,12 @@ describe("connection string import", () => {
   it.each(["", "jdbc:sqlserver://server;database=prod", "http://example.org/db", "postgresql://user:pwd@pg:99999/prod", "postgresql://user:bad%xx@pg/prod", "Server=sql;PWD={not-closed", "Server=sql;Password=\"not-closed", "Server;Database=prod", "sqlite:///test.db?mode=ro"])("rejects malformed or unsupported text without quoting credentials: %s", value => {
     expect(() => parseConnectionString(value)).toThrow();
     try { parseConnectionString(value); } catch (failure) { expect(String(failure)).not.toContain(value || "__empty__"); }
+  });
+  it("explains an incomplete endpoint instead of repeating the message of the browser", () => {
+    for (const text of ["", "localhost:9200", "https://"]) expect(() => parseEndpoint(text)).toThrow("Informe o endpoint completo");
+    expect(parseEndpoint("https://localhost:9200").port).toBe("9200");
+    expect(() => parseConnectionString("https://", "elasticsearch")).toThrow("Connection string inválida");
+    expect(() => parseConnectionString("AccountEndpoint=servidor;AccountKey=ficticia;", "cosmosdb")).toThrow("Connection string inválida");
   });
   it("rejects duplicate keys and ambiguous aliases", () => {
     expect(() => parseConnectionString("Server=sql;SERVER=other;Database=prod")).toThrow("duplicados");

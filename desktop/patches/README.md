@@ -37,3 +37,20 @@ requires re-evaluating these assumptions and regenerating the patch.
 The pure named-color parser and static browser-family detection remain shared:
 DataPyn supplies resolved theme colors, and both windows run on the same browser
 engine/platform. They do not own interaction listeners or focus state.
+
+# Monaco suggestions while text arrives in bulk
+
+`node scripts/apply-monaco-patch.mjs` adds one guard to `suggestModel.js` of
+`monaco-editor` **0.57.0**, with the same version and SHA-256 checks. A phrase
+inserted in one input event changes the model once per character. When it starts a
+new word over an open suggestion list, Monaco starts a newer request while it still
+handles an older change, then reads the results that request does not have yet and
+throws `Cannot read properties of undefined (reading 'getItemsByProvider')`. The
+guard leaves the newer request alone. Monaco 0.58.0 has the same code.
+
+Regression coverage: `src/monacoPatch.test.ts` runs the installed method with and
+without the guard, and `npm run test:autocomplete` inserts phrases in the real
+editor. Once an upgraded Monaco no longer fails without the guard, remove the patch.
+
+Vite pre-bundles dependencies. After applying a patch by hand, delete
+`node_modules/.vite*` so the next run does not serve the previous copy.

@@ -37,7 +37,7 @@ export function QueryDownloadDialog({request, onClose, onDownload}: {
       </>}
       <label className="data-check"><input disabled={busy} type="checkbox" checked={settings.open_folder} onChange={event => change({open_folder:event.target.checked})}/>{t("Abrir pasta após exportar")}</label>
       <p className="data-hint">{t("Os resultados são gravados em lotes. A execução pode ser cancelada pelo bloco.")}</p>
-      {error && <p className="data-error" role="alert">{error}</p>}
+      {error && <p className="data-error" role="alert">{t(error)}</p>}
     </div>
     <footer><button disabled={busy} onClick={onClose}>{t("Cancelar")}</button><button className="primary-button" disabled={busy} onClick={() => void chooseDestination()}><Download size={13}/>{t("Escolher arquivo e executar")}</button></footer>
   </DataModal>;

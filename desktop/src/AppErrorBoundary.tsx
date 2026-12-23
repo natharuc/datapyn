@@ -2,9 +2,9 @@ import { Component,type ReactNode } from "react";
 import { copySupportReport,saveSupportReport,type IncidentKind } from "./supportDiagnostics";
 import { featureTranslate as t } from "./featureTranslations";
 import "./supportDiagnostics.css";
-import {startupFailed} from "./startupBridge";
+import {isStarting,startupFailed} from "./startupBridge";
 
-interface Props {children:ReactNode;onReload?:()=>void|Promise<void>}
+interface Props {children:ReactNode;onReload?:()=>void|Promise<void>;onUnexpectedError?:()=>void}
 interface State {failed:boolean;kind:IncidentKind;busy:boolean;message:string}
 export class AppErrorBoundary extends Component<Props,State> {
   state:State={failed:false,kind:"react_render",busy:false,message:""};
@@ -12,8 +12,15 @@ export class AppErrorBoundary extends Component<Props,State> {
   // Exception messages/stacks can contain SQL, Python, paths or credentials.
   // Reports intentionally retain only the event category.
   componentDidCatch(){startupFailed();}
-  private error=()=>{startupFailed();this.setState({failed:true,kind:"javascript_error"});};
-  private rejection=()=>{startupFailed();this.setState({failed:true,kind:"unhandled_rejection"});};
+  // Errors that break the tree arrive above. These come from a listener, timer or promise:
+  // after startup the interface is intact, so keep it and the open analyses on screen.
+  private unexpected(kind:IncidentKind){
+    if(!isStarting()){this.props.onUnexpectedError?.();return;}
+    startupFailed();this.setState({failed:true,kind});
+  }
+  // Browsers report a postponed ResizeObserver delivery here too, without an exception.
+  private error=(event:ErrorEvent)=>{if(event.error)this.unexpected("javascript_error");};
+  private rejection=()=>this.unexpected("unhandled_rejection");
   componentDidMount(){window.addEventListener("error",this.error);window.addEventListener("unhandledrejection",this.rejection);}
   componentWillUnmount(){window.removeEventListener("error",this.error);window.removeEventListener("unhandledrejection",this.rejection);}
   private async report(save:boolean){this.setState({busy:true,message:""});try{const result=save?await saveSupportReport(this.state.kind):await copySupportReport(this.state.kind);if(result)this.setState({message:t(save?"Diagnóstico salvo.":"Diagnóstico copiado.")});}catch{this.setState({message:t("Não foi possível obter o diagnóstico. Tente reabrir o aplicativo.")});}finally{this.setState({busy:false});}}

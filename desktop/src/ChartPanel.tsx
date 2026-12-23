@@ -3,7 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { AreaChart, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, BarChart3, ChevronDown, Copy, Download, LineChart, LoaderCircle, Maximize2, PieChart, RefreshCw, ScatterChart, Settings2, X } from "lucide-react";
 import type { Data, Layout } from "plotly.js";
 import { featureTranslate as t } from "./featureTranslations";
-import { useLocale } from "./i18n";
+import { translateCount, useLocale } from "./i18n";
 import { runtime, errorText, type ResultRef } from "./runtime";
 import type { ChartConfig, ChartResponse, DataView } from "./dataTypes";
 import { ChartCanvas, type ChartCanvasHandle } from "./ChartCanvas";
@@ -20,7 +20,7 @@ export interface ChartPanelProps {
   onMove?: (direction:-1|1)=>void; canMoveLeft?:boolean; canMoveRight?:boolean;
   disabled?: boolean; active?: boolean; theme?: "dark" | "light" | "system"; refreshRevision?: number;
 }
-const chartTypes = [["bar", "Barras", BarChart3], ["line", "Linhas", LineChart], ["area", "Área", AreaChart], ["scatter", "Dispersão", ScatterChart], ["pie", "Pizza", PieChart]] as const;
+const chartTypes = [["bar", "Barras", BarChart3], ["line", "Linhas|tipo de gráfico", LineChart], ["area", "Área", AreaChart], ["scatter", "Dispersão", ScatterChart], ["pie", "Pizza", PieChart]] as const;
 const EMPTY_LAYOUT: Partial<Layout> = {};
 const EMPTY_DATA: Data[] = [];
 
@@ -52,7 +52,7 @@ export function ChartPanel({ sessionId, result, view, initialConfig, title, onCo
   const effectiveConfig = useMemo(() => chartThemeConfig(config, light), [config, light]);
   const source = chartSourceView(config, view);
   // Inspection handles can expire independently of the namespace metadata.
-  const params = { session_id: sessionId, variable_name: result.variable_name, ...source, config: effectiveConfig, language: locale };
+  const params = { session_id: sessionId, variable_name: result.variable_name, ...source, config: effectiveConfig, locale };
   const requestKey = JSON.stringify({ ...params, refreshRevision });
   const dataKey = chartPreparationKey({sessionId, resultId:result.result_id, ...source, refreshRevision}, config);
   const validation = chartConfigError(result, config, view), chart = rendered?.response;
@@ -86,7 +86,7 @@ export function ChartPanel({ sessionId, result, view, initialConfig, title, onCo
     if (!chart || stale || busy || painting || exporting || !canvas.current) return;
     setExporting(true); setError("");
     // The figure ID captures its original source, filters and styles at preview time.
-    const snapshot = chart, destination = String(snapshot.config.title || title || result.variable_name || "grafico").replace(/[\\/:*?"<>|]+/g, "_");
+    const snapshot = chart, destination = String(snapshot.config.title || title || result.variable_name || t("gráfico")).replace(/[\\/:*?"<>|]+/g, "_");
     try {
       // Capture the visible figure before a native dialog can outlive this source.
       const width = Number(config.export_width) || 1400, height = Number(config.export_height) || 850;
@@ -150,7 +150,7 @@ export function ChartPanel({ sessionId, result, view, initialConfig, title, onCo
         <div className="chart-toggles">{[["show_grid", "Grade"], ["show_axis_line", "Eixos"], ["show_legend", "Legenda"], ["show_data_labels", "Rótulos"]].map(([key,label]) => check(key,label))}</div>
       </details>
       <details className="chart-section"><summary>{t("Traços e marcadores")}</summary>
-        <div className="chart-toggles">{check("show_line", "Linhas")}{check("show_markers", "Marcadores")}</div>
+        <div className="chart-toggles">{check("show_line", "Linhas|traço do gráfico")}{check("show_markers", "Marcadores")}</div>
         {select("line_style", "Traço", [["solid", "Contínuo"], ["dashed", "Tracejado"], ["dotted", "Pontilhado"], ["dashdot", "Traço e ponto"]])}
         <div className="data-field-row">{numericField("line_width", "Espessura", 1, 10, 2)}{numericField("marker_size", "Marcador", 1, 18, 5)}</div>
         <div className="data-field-row">{numericField("bar_opacity", "Barras %", 10, 100, 94)}{numericField("area_opacity", "Área %", 5, 90, 20)}</div>
@@ -169,12 +169,12 @@ export function ChartPanel({ sessionId, result, view, initialConfig, title, onCo
       <div className="chart-settings-footer"><button disabled={exporting} onClick={()=>{const next=normalizeChartConfig(result,baseline.current);setConfig(next);onConfigChange?.(next);}}>{t("Reverter alterações")}</button><button disabled={exporting || Boolean(validation)} onClick={()=>{baseline.current=structuredClone(config);setSettingsOpen(false);}}>{t("Aplicar")}</button></div>
     </aside>
     <main className="chart-main">
-      {(validation || error || canvasError) && <p className="data-error chart-error" role="alert">{validation ? t(validation) : error || canvasError}</p>}
+      {(validation || error || canvasError) && <p className="data-error chart-error" role="alert">{t(validation || error || canvasError || "")}</p>}
       {stale && <div className="chart-stale" role="status">{t("Configuração alterada. Atualize para exportar.")}</div>}
       <ChartCanvas ref={canvas} data={data} layout={layout} uirevision={interaction} onBusyChange={setPainting} onError={setCanvasError} ariaLabel={`${t("Gráfico")}: ${title || result.variable_name}`}/>
       {!chart && <div className="chart-empty"><BarChart3 size={28}/><span>{t("Sem gráfico.")}</span></div>}
       {(busy || painting || exporting) && <div className="chart-loading" role="status"><LoaderCircle size={13} className="spin"/>{t(exporting ? "Exportando…" : "Atualizando gráfico…")}</div>}
-      <footer className="chart-metrics">{chart ? <><span>{chart.source_rows.toLocaleString(locale)} {t("linhas de origem")}</span><span>{chart.point_count.toLocaleString(locale)} {t("pontos")}{chart.series_count ? ` · ${chart.series_count} ${t("séries")}` : ""}</span>{chart.geometry_approximate && <span title={t("Valores exatos na inspeção; geometria aproximada.")}>{t("Geometria aproximada")}</span>}{chart.bounded && <strong>{t("Prévia limitada")}{chart.aggregated_point_count ? ` · ${chart.aggregated_point_count.toLocaleString(locale)} ${t("categorias no total")}` : ""}</strong>}</> : <span>{t("A agregação utiliza a fonte escolhida.")}</span>}</footer>
+      <footer className="chart-metrics">{chart ? <><span>{translateCount(chart.source_rows, "{count} linha de origem", "{count} linhas de origem")}</span><span>{translateCount(chart.point_count, "{count} ponto", "{count} pontos")}{chart.series_count ? ` · ${translateCount(chart.series_count, "{count} série", "{count} séries")}` : ""}</span>{chart.geometry_approximate && <span title={t("Valores exatos na inspeção; geometria aproximada.")}>{t("Geometria aproximada")}</span>}{chart.bounded && <strong>{t("Prévia limitada")}{chart.aggregated_point_count ? ` · ${translateCount(chart.aggregated_point_count, "{count} categoria no total", "{count} categorias no total")}` : ""}</strong>}</> : <span>{t("A agregação utiliza a fonte escolhida.")}</span>}</footer>
     </main>
   </div>;
 }

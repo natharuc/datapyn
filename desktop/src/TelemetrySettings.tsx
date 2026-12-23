@@ -25,7 +25,7 @@ export function TelemetrySettings({query = ""}: {query?: string}) {
     <label>{t("Endpoint HTTPS")}<input type="url" autoComplete="off" value={endpoint} disabled={!status || busy} onChange={event => {setEndpoint(event.target.value); setSaved(false);}}/></label>
     <p className="form-hint">{t("O envio ocorre em segundo plano. Desativar apaga a fila local. A telemetria não altera suas consultas.")}</p>
     {status && <p className="form-hint">{t("Na fila")}: {status.queued} · {t("Enviados")}: {status.sent}</p>}
-    {error && <p role="alert" className="form-error">{error}</p>}
+    {error && <p role="alert" className="form-error">{t(error)}</p>}
     {saved && <p role="status">{t("Telemetria salva.")}</p>}
     <div><button type="button" className="secondary-button" disabled={!status || busy} onClick={async () => {
       setBusy(true); setError(""); setSaved(false);

@@ -11,7 +11,7 @@ export function DataImportStatus({state,onCancel,onDismiss}:{state?:DataImportSt
   const percent=state.phase==="reading"&&measured&&state.total>0?Math.min(100,Math.floor(state.current/state.total*100)):undefined;
   return <section className={`data-import-status${failed?" failed":""}`} role={failed?"alert":"status"} aria-live="polite" aria-busy={pending}>
     {failed?<AlertTriangle size={16} aria-hidden="true"/>:pending?<LoaderCircle size={16} className="spin" aria-hidden="true"/>:null}
-    <div className="data-import-description"><strong>{label}</strong><span title={state.path}>{importFileName(state.path)}</span>{failed&&<p>{state.error}</p>}</div>
+    <div className="data-import-description"><strong>{label}</strong><span title={state.path}>{importFileName(state.path)}</span>{failed&&state.error&&<p>{t(state.error)}</p>}</div>
     {pending&&<div className="data-import-meter"><progress max={100} value={percent} aria-label={label}/>{percent!==undefined&&<span>{percent}%</span>}</div>}
     {pending&&onCancel&&<button disabled={state.phase==="cancelling"} onClick={onCancel}>{t("Cancelar")}</button>}
     {!pending&&onDismiss&&<button className="icon-button" aria-label={t("Fechar")} onClick={onDismiss}><X size={14}/></button>}

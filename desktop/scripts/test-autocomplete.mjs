@@ -218,6 +218,19 @@ try {
     assert(!await page.evaluate(()=>window.completionTest.labels().includes("customers")));
     await page.evaluate(next=>window.completionTest.context(next),context());await labels(["customers"]);
   });
+  // Automation and text expanders can insert a whole phrase in one input event.
+  for(const phrase of ["omer_id AND cust","omer_id, cust","omers.cust"])for(const open of ["typing","shortcut"]){
+    await test(`a phrase inserted at once over suggestions opened by ${open} keeps completion working: ${phrase}`,async()=>{
+      await configure({code:open==="typing"?"SELECT * FROM customers WHERE |":"SELECT * FROM customers WHERE cust|",context:context()});
+      if(open==="typing")await page.keyboard.type("cust",{delay:20});else await page.keyboard.press("Control+Space");
+      await labels(["customer_id"]);const errors=browserErrors.length;
+      await page.keyboard.insertText(phrase);await page.waitForTimeout(60);
+      assert.equal(await value(),`SELECT * FROM customers WHERE cust${phrase}`);
+      assert.deepEqual(browserErrors.slice(errors),[]);
+      await page.keyboard.type("o");await labels(["customer_id","customer_name"]);
+      await page.keyboard.press("Tab");assert.equal(await value(),`SELECT * FROM customers WHERE cust${phrase.slice(0,-4)}customer_id`);
+    });
+  }
   await test("Python ordinary letter typing suggests dataframe variables before remote inference",async()=>{
     await configure({code:"|",language:"python",context:{...context(),variables:[{name:"df_customers",type:"DataFrame",columns:["id"]}]}});
     await page.keyboard.type("df_c",{delay:20});await labels(["df_customers"]);

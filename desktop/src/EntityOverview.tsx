@@ -1,5 +1,5 @@
 import {featureTranslate as t} from "./featureTranslations";
-import {useLocale} from "./i18n";
+import {translateCount,useLocale} from "./i18n";
 import {formatEntityCount,formatEntitySize,type EntityMetadata,type EntityTypeFamily} from "./entityDetails";
 
 const families: Array<{key:EntityTypeFamily;label:string}> = [
@@ -16,7 +16,7 @@ export function EntityOverview({entity}:{entity:EntityMetadata}) {
     {id:"size",label:"Tamanho",value:entity.sizeBytes!==null?formatEntitySize(entity.sizeBytes,locale):entity.sizePretty??"—",note:entity.sizeBytes===null&&!entity.sizePretty?"Não informado":entity.sizeScope==="table_data"?"Dados da tabela":entity.sizeScope==="table_and_indexes"?"Tabela e índices":"Informado pelo banco",source:entity.sizeSource},
     {id:"columns",label:entity.partial?"Campos retornados":"Colunas",value:formatEntityCount(entity.columnsKnown?entity.columns.length:null,locale),note:entity.partial?"Metadados parciais":entity.columnsKnown?"Estrutura da entidade":"Não informado"},
     {id:"indexes",label:"Índices",value:entity.indexesKnown?formatEntityCount(entity.indexes.length,locale):"—",note:entity.indexesKnown?"Definições do banco":"Indisponível"},
-    {id:"primary",label:"Chave primária",value:entity.primaryKnown?formatEntityCount(primary.length,locale):"—",note:primary.length?t("{count} colunas",{count:primary[0].columns.length}):entity.primaryKnown?"Não definida":"Indisponível"},
+    {id:"primary",label:"Chave primária",value:entity.primaryKnown?formatEntityCount(primary.length,locale):"—",note:primary.length?translateCount(primary[0].columns.length,"{count} coluna","{count} colunas"):entity.primaryKnown?"Não definida":"Indisponível"},
     {id:"foreign",label:"Chaves estrangeiras",value:entity.foreignKnown?formatEntityCount(foreign.length,locale):"—",note:entity.foreignKnown?"Relacionamentos de saída":"Indisponível"},
   ];
   return <div className="entity-overview" data-entity-view="overview">

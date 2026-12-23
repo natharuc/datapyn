@@ -130,14 +130,15 @@ export function parseConnectionString(input: string, selectedKind: ConnectionCon
   const text = input.trim(); if (!text || text.length > 32768 || /\0/.test(text)) fail();
   if (/^mongodb(?:\+srv)?:\/\//i.test(text)) return parseMongoUri(text, selectedKind === "cosmosdb" ? "cosmosdb" : "mongodb");
   if (/^https?:\/\//i.test(text) && ["elasticsearch","cosmosdb"].includes(selectedKind)) {
-    const url = new URL(text);
+    let url: URL; try { url = new URL(text); } catch { return fail(); }
     if (url.username || url.password || url.search || url.hash) throw new Error("Use um endpoint sem credenciais ou parâmetros.");
     return {...base(selectedKind === "cosmosdb" ? "cosmosdb" : "elasticsearch"),endpoint:url.toString(),auth_mode:selectedKind === "cosmosdb" ? "key" : "basic",...(selectedKind === "cosmosdb" ? {cosmos_api:"nosql" as const} : {})};
   }
   if (/AccountEndpoint\s*=/i.test(text)) {
     const pairs = parseConnectionPairs(text);
     if ([...pairs.keys()].some(key=>!["accountendpoint","accountkey","database","container"].includes(key))) fail();
-    const endpoint = pairs.get("accountendpoint") ?? "", url = new URL(endpoint);
+    const endpoint = pairs.get("accountendpoint") ?? "";
+    let url: URL; try { url = new URL(endpoint); } catch { return fail(); }
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) fail();
     return {...base("cosmosdb"),cosmos_api:"nosql",endpoint,auth_mode:"key",account_key:pairs.get("accountkey") ?? "",database:pairs.get("database") ?? "",container:pairs.get("container") ?? ""};
   }

@@ -5,6 +5,14 @@ const encode = encodeURIComponent;
 const quoted = JSON.stringify;
 const PUBLIC_MONGO_OPTIONS = new Set("authsource authmechanism replicaset directconnection tls ssl tlscafile tlscertificatekeyfile tlsallowinvalidcertificates tlsallowinvalidhostnames retrywrites retryreads maxpoolsize minpoolsize maxidletimems connecttimeoutms sockettimeoutms serverselectiontimeoutms appname compressors loadbalanced readpreference uuidrepresentation w".split(" "));
 
+/** The browser only says "Invalid URL" when the address is empty, and accepts "localhost:9200" as if localhost were a protocol. */
+export function parseEndpoint(text: string): URL {
+  let url: URL | undefined;
+  try { url = new URL(text); } catch { /* The message below explains what is missing. */ }
+  if (!url || !/^https?:$/.test(url.protocol)) throw new Error("Informe o endpoint completo, começando com https:// ou http://.");
+  return url;
+}
+
 /** Split credentials before a Mongo URI can enter the public connection catalog. */
 export function parseMongoUri(input: string, type: "mongodb" | "cosmosdb" = "mongodb"): ConnectionConfig {
   const match = /^(mongodb(?:\+srv)?):\/\/([^/?#]+)(\/[^?#]*)?(?:\?([^#]*))?$/i.exec(input.trim());

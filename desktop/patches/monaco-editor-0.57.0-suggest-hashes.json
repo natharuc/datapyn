@@ -1,0 +1,10 @@
+{
+  "version": "0.57.0",
+  "patch_sha256": "24936c166aaef6f74d34158c6cd605371cc78e272d6c97fe50bf7061e897d0ea",
+  "files": {
+    "esm/vs/editor/contrib/suggest/browser/suggestModel.js": {
+      "original": "42230ec10ab1768f42a517a47431a64eba99d73237086f0d7c5cd9b1154aa429",
+      "patched": "ad0980b6d7204d975ecae0e5c9940ea238557703e6faa81537d932a0a583c0af"
+    }
+  }
+}

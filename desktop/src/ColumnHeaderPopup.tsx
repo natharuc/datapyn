@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDownAZ, ArrowUpAZ, Check, Copy, SlidersHorizontal, X } from "lucide-react";
-import { useLocale, type Locale } from "./i18n";
+import { translate, useLocale, type Locale } from "./i18n";
 import { errorText, type Column } from "./runtime";
 import type { ColumnFilter } from "./dataTypes";
 import {
@@ -187,7 +187,7 @@ export function ColumnHeaderPopup({ ownerDocument, anchor, column, filters, sort
       </>)}
       {valuesLoading && <small className="column-header-hint">{text("Carregando sugestões…", "Loading suggestions…")}</small>}
       {suggestions?.sampled && <small className="column-header-hint">{text(`Sugestões de ${amount(suggestions.scanned_rows)} de ${amount(suggestions.total_rows)} linhas; o filtro vale para todas.`, `Suggestions from ${amount(suggestions.scanned_rows)} of ${amount(suggestions.total_rows)} rows; the filter applies to all.`)}</small>}
-      {valuesError && <small className="column-header-hint" title={valuesError}>{text("Sugestões indisponíveis. Você pode digitar o filtro.", "Suggestions unavailable. You can enter the filter.")}</small>}
+      {valuesError && <small className="column-header-hint" title={translate(valuesError,{},locale)}>{text("Sugestões indisponíveis. Você pode digitar o filtro.", "Suggestions unavailable. You can enter the filter.")}</small>}
       {filterDisabledReason && <p className="column-header-error" role="alert">{filterDisabledReason}</p>}
       {error && <p id={errorId} className="column-header-error" role="alert">{error}</p>}
       <div className="column-header-filter-actions"><button type="button" onClick={() => { onApply(replaceColumnFilters(filters, column.name, [])); close(); }}>{text("Limpar filtro", "Clear filter")}</button>

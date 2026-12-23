@@ -27,7 +27,7 @@ try{
     assert.equal(await modal.getByLabel(await t("Servidor"),{exact:true}).count(),0);assert.equal(await modal.getByLabel(await t("Túnel SSH"),{exact:true}).count(),0);
     const elastic=await page.evaluate(()=>window.__DOCUMENT_DATABASES_TEST__.calls.find(item=>item.method==="connection.test").params.config);
     assert.equal(elastic.api_key,"synthetic-api-secret");assert.equal(elastic.ssh_tunnel_id,null);
-    await driver.selectOption("mongodb");await modal.getByLabel("URI MongoDB",{exact:true}).fill("mongodb+srv://reader:p%40ss@cluster.example.net/analysis?authSource=admin");
+    await driver.selectOption("mongodb");await modal.getByLabel(await t("URI MongoDB"),{exact:true}).fill("mongodb+srv://reader:p%40ss@cluster.example.net/analysis?authSource=admin");
     await modal.getByRole("button",{name:await t("Testar conexão"),exact:true}).click();
     await page.waitForFunction(()=>window.__DOCUMENT_DATABASES_TEST__.calls.filter(item=>item.method==="connection.test").length===2);
     const mongo=await page.evaluate(()=>window.__DOCUMENT_DATABASES_TEST__.calls.filter(item=>item.method==="connection.test").at(-1).params.config);

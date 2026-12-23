@@ -27,7 +27,7 @@ export function UpdateDialog({ controller, onClose, beforeInstall }: { controlle
       {state.phase === "downloaded" && <p>{t("Download concluído e assinatura verificada. Seus documentos serão salvos antes da instalação.")}</p>}
       {state.phase === "installing" && <p className="update-status"><LoaderCircle className="spin" size={17} />{t("Salvando documentos e instalando…")}</p>}
       {state.phase === "installed" && <p className="update-status"><CircleCheck size={20} />{t("Atualização instalada. Reinicie para abrir a nova versão.")}</p>}
-      {state.error && <p className="form-error" role="alert">{state.error}</p>}
+      {state.error && <p className="form-error" role="alert">{t(state.error)}</p>}
     </div>
     <footer className="modal-footer"><button className="secondary-button" disabled={locked} onClick={onClose}>{t("Fechar")}</button><span className="toolbar-spacer" />
       {state.phase === "available" ? <button className="primary-button" onClick={() => void controller.download()}><ArrowDownToLine size={15} />{t("Baixar atualização")}</button>

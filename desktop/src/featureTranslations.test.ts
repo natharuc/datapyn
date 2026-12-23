@@ -15,11 +15,11 @@ describe("Data, chart and workspace translations", () => {
     expect(featureTranslate("Preservar")).toBe("Keep");
   });
   it("interpolates names and paths only once in both languages", () => {
-    const variables = {name: "{name} ☃", rows: "1152921504606846979"};
-    expect(featureTranslate("Arquivo importado: {name} · {rows} linhas", variables))
+    const variables = {name: "{name} ☃", count: "1152921504606846979"};
+    expect(featureTranslate("Arquivo importado: {name} · {count} linhas", variables))
       .toBe("Arquivo importado: {name} ☃ · 1152921504606846979 linhas");
     setLocale("en-US");
-    expect(featureTranslate("Arquivo importado: {name} · {rows} linhas", variables))
+    expect(featureTranslate("Arquivo importado: {name} · {count} linhas", variables))
       .toBe("Imported file: {name} ☃ · 1152921504606846979 rows");
   });
   it("translates chart enum labels while preserving saved user templates", () => {
@@ -35,6 +35,6 @@ describe("Data, chart and workspace translations", () => {
     expect(featureTranslate("Gerar prévia")).toBe("Generate preview");
     expect(featureTranslate("Inserir em novo bloco")).toBe("Insert into new block");
     expect(featureTranslate("Executar e baixar consulta")).toBe("Run and download query");
-    expect(featureTranslate("{rows} linhas copiadas como {format}",{rows:3,format:"CSV"})).toBe("3 rows copied as CSV");
+    expect(featureTranslate("{count} linhas copiadas como {format}",{count:3,format:"CSV"})).toBe("3 rows copied as CSV");
   });
 });

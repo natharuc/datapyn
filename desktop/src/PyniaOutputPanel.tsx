@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowDown, Bot, Check, ChevronDown, Clock3, Code2, LoaderCircle, Trash2, TriangleAlert } from "lucide-react";
-import { useTranslation } from "./i18n";
+import { translateCount, useTranslation } from "./i18n";
 import { errorText } from "./runtime";
 import { pynia, type PyniaDefaults } from "./pynia";
 import { cutPyniaOutput, outputToolStatus, pyniaOutputHistory, type OutputActivity, type OutputCut } from "./pyniaOutput";
@@ -52,9 +52,9 @@ export function PyniaOutputPanel({ sessionId, sessionTitle, initialState, defaul
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }
 
-  return <section className="pynia-output-panel" aria-label={t("Pynia Output")}>
+  return <section className="pynia-output-panel" aria-label={t("Saída Pynia")}>
     <header className="pynia-output-header">
-      <Bot size={15} aria-hidden="true" /><strong>{t("Pynia Output")}</strong>
+      <Bot size={15} aria-hidden="true" /><strong>{t("Saída Pynia")}</strong>
       <span className="pynia-output-session" title={sessionTitle}>{sessionTitle}</span>
       <span className={`pynia-output-status ${error ? "error" : busy ? "busy" : ""}`} role="status">
         {busy ? <LoaderCircle size={11} className="spin" aria-hidden="true" /> : <span className="pynia-output-dot" />}
@@ -73,7 +73,7 @@ export function PyniaOutputPanel({ sessionId, sessionTitle, initialState, defaul
       {!history.activities.length && !error && <div className="pynia-output-empty"><Code2 size={23} aria-hidden="true" /><span>{t("Sem atividade.")}</span></div>}
       {history.activities.map(entry => <ActivityEntry key={`${sessionId}:${entry.id}`} entry={entry} busy={busy && entry.live} />)}
       {pendingPermission && <p className="pynia-output-permission"><Clock3 size={13} aria-hidden="true" />{t("Aguardando autorização no chat da Pynia.")}</p>}
-      {error && <div className="pynia-output-error" role="alert"><TriangleAlert size={14} aria-hidden="true" /><pre>{error}</pre></div>}
+      {error && <div className="pynia-output-error" role="alert"><TriangleAlert size={14} aria-hidden="true" /><pre>{t(error)}</pre></div>}
     </div>
     {!following && <button className="pynia-output-follow" onClick={followOutput}><ArrowDown size={12} aria-hidden="true" />{t("Ir para a atividade mais recente")}</button>}
   </section>;
@@ -86,7 +86,7 @@ const ActivityEntry = memo(function ActivityEntry({ entry, busy }: { entry: Outp
     <button className="pynia-output-entry-heading" aria-expanded={visible} disabled={entry.live} onClick={() => setExpanded(value => !value)}>
       {busy ? <LoaderCircle size={12} className="spin" aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}
       <strong>{t(entry.live ? busy ? "Atividade atual" : "Última atividade" : "Resposta concluída")}</strong>
-      <span>{entry.tools.length} {t("ferramentas")}</span>
+      <span>{translateCount(entry.tools.length, "{count} ferramenta", "{count} ferramentas")}</span>
       {!entry.live && <ChevronDown size={12} className={expanded ? "expanded" : ""} aria-hidden="true" />}
     </button>
     {visible && <div className="pynia-output-entry-content">
@@ -97,7 +97,7 @@ const ActivityEntry = memo(function ActivityEntry({ entry, busy }: { entry: Outp
         return <div key={`${tool.id}:${index}`} className={`pynia-output-tool ${status}`}>
           <span className="pynia-output-tool-icon" title={label}>{status === "completed" ? <Check size={13} /> : status === "running" ? <LoaderCircle size={13} className="spin" /> : status === "error" ? <TriangleAlert size={13} /> : status === "interrupted" ? <Clock3 size={13} /> : <Code2 size={13} />}</span>
           <code>{tool.title || tool.id}</code><small>{label}</small>
-          {tool.error && <pre>{tool.error}</pre>}
+          {tool.error && <pre>{t(tool.error)}</pre>}
         </div>;
       })}
       {busy && !entry.thinking && !entry.tools.length && <p className="pynia-output-waiting">{t("Gerando resposta…")}</p>}

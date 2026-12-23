@@ -1,3 +1,5 @@
+import english from "./splashEnglish.json";
+
 export const STARTUP_PHASES = ["frontend", "runtime", "workspace", "editor", "ready"] as const;
 export type StartupPhase = typeof STARTUP_PHASES[number] | "error";
 export interface StartupSnapshot {phase:StartupPhase;message:string;attempt:number;version:string}
@@ -10,6 +12,13 @@ export const STARTUP_MESSAGES:Record<StartupPhase,string> = {
   ready:"Pronto.",
   error:"Não foi possível iniciar o DataPyn.",
 };
+
+/** The splash opens before the interface dictionaries load. Some errors end with technical details. */
+export function startupText(message:string,locale:"pt-BR"|"en-US"):string {
+  if(locale !== "en-US")return message;
+  const [source,translated]=Object.entries(english).sort(([left],[right])=>right.length-left.length).find(([text])=>message.startsWith(text)) ?? ["",""];
+  return translated+message.slice(source.length);
+}
 
 /** Events and snapshot replies may arrive in either order. Never rewind a boot. */
 export function acceptStartupSnapshot(current:StartupSnapshot,incoming:StartupSnapshot):StartupSnapshot {
