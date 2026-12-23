@@ -42,14 +42,15 @@ O pipeline valida esses registros, a reinstalação `/UPDATE` e a desinstalaçã
 runner Windows descartável, sem abrir a GUI. As associações e seus identificadores
 Tauri permanecem separados dos registros históricos PyQt6.
 
-No ZIP, mantenha os dois executáveis juntos. WebView2 e ODBC são pré-requisitos do
+No ZIP, mantenha as pastas `bin` e `datapyn-runtime` ao lado de `datapyn-desktop.exe`. WebView2 e ODBC são pré-requisitos do
 portátil; o Setup os prepara. Atualizar o ZIP usa o NSIS na mesma pasta, preservando
 o caminho e registrando a instalação no Windows.
 
 No Linux, DEB e tar.gz iniciam um AppImage gerenciado em
 `$XDG_DATA_HOME/datapyn-tauri/installation` (padrão `~/.local/share`). Essa cópia
 gravável recebe updates assinados. Upgrade do DEB não substitui uma versão já
-atualizada. `APPIMAGE_EXTRACT_AND_RUN=1` dispensa FUSE. SQL Server exige o driver
+atualizada. `APPIMAGE_EXTRACT_AND_RUN=1` dispensa FUSE, e `NO_CLEANUP=1` impede que um
+comando `datapyn` apague ao terminar os arquivos que o aplicativo aberto usa. SQL Server exige o driver
 Microsoft nativo; os demais pré-requisitos estão no documento de runtime.
 
 O macOS recebe `.dpw` pelo Finder, inclusive durante startup. App e sidecar são
@@ -102,7 +103,7 @@ npm --prefix desktop run desktop:build -- --signed --ci --bundles nsis
 ```
 
 Linux: `--bundles appimage`. macOS: `--bundles app,dmg`. O build executa quatro
-smokes no sidecar congelado. O staging produz DEB e portáteis conforme
+smokes no sidecar congelado e o do comando `datapyn`. O staging produz DEB e portáteis conforme
 [TAURI_RELEASE.md](TAURI_RELEASE.md).
 
 Build assinado exige `TAURI_SIGNING_PRIVATE_KEY` e, se aplicável,

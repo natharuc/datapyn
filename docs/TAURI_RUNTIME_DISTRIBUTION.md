@@ -23,6 +23,24 @@ recusa um target Rust diferente do host. No Linux, construir o Python e o binár
 Rust em Ubuntu 22.04 preserva a base glibc do artefato anterior; compilar em 24.04
 e simplesmente nomear o arquivo como compatível com 22.04 não preserva essa base.
 
+## Formato instalado
+
+No Linux e no macOS, o runtime é um único arquivo, que o Tauri recebe como
+`externalBin` e que se extrai a cada início. No Windows ele é uma pasta, porque essa
+extração levava cerca de dez segundos:
+
+| Caminho na instalação | Conteúdo |
+| --- | --- |
+| `datapyn-desktop.exe` | Aplicativo |
+| `bin/datapyn.exe` | Comando para o [terminal e para agentes de IA](MCP_AND_CLI.md). A pasta não tem mais nada, pois pode entrar no `PATH` |
+| `datapyn-runtime/<versão>/` | Runtime Python dessa versão |
+
+Cada versão do runtime tem a própria pasta. Um agente pode manter o servidor MCP
+aberto durante uma atualização, e os arquivos que ele usa continuam inteiros. A
+atualização apaga as versões que ninguém está usando; a que estiver em uso sai na
+atualização seguinte. `desktop/src-tauri/windows/runtime.nsh` faz esse trabalho no
+instalador, e o ZIP usa as mesmas pastas.
+
 ## Bancos e autenticação
 
 Os bancos relacionais reutilizam `source/src/database/database_connector.py`,
@@ -175,13 +193,15 @@ sem `PYTHONPATH`, Python externo ou módulos do checkout, através de:
 - `smoke_persistence.py`: sessões, documentos e restauração.
 - `smoke_distribution.py`: todos os drivers, metadados, entry points, DBAPIs e
   executáveis `uv`/`ruff` realmente embutidos, além do arquivo CA usado em TLS/OAuth.
+- `smoke_command.py`: o comando `datapyn` em um terminal e como servidor MCP, com o
+  tempo até a primeira resposta.
 
 ```powershell
 # Source, sem conectar a serviços externos
 .\.venv\Scripts\python.exe scripts/tauri/smoke_distribution.py
 
 # Artefato congelado já produzido
-.\.venv\Scripts\python.exe scripts/tauri/smoke_distribution.py --executable desktop/src-tauri/binaries/datapyn-runtime-x86_64-pc-windows-msvc.exe
+.\.venv\Scripts\python.exe scripts/tauri/smoke_distribution.py --executable build/tauri-runtime/x86_64-pc-windows-msvc/dist/datapyn-runtime/datapyn-runtime.exe
 ```
 
 A falta de módulo, metadado, dialect ou ferramenta embutida reprova o build.
@@ -201,10 +221,12 @@ O workflow verifica a assinatura criptográfica Tauri antes de executar esse ace
 O teste instala ODBC quiet no runner efêmero somente quando ausente, usando o MSI
 Microsoft verificado e aceitando seus termos como dependência de teste. Instala o
 NSIS com `/S` para o usuário do runner, verifica a identidade HKCU e executa os
-quatro smokes contra o sidecar instalado. Todo estado Python usa pastas temporárias
+quatro smokes contra o sidecar instalado e o do comando `datapyn`. Atualiza com um
+servidor MCP aberto e confirma que ele continua respondendo e que o runtime de versões
+anteriores sai. Todo estado Python usa pastas temporárias
 explícitas. Nenhuma janela do DataPyn é aberta. Depois, desinstala silenciosamente e
-confirma a remoção dos executáveis/registro Tauri, a preservação do driver ODBC
-(incluindo hash da DLL) e do registro de instalação do PyQt6.
+confirma a remoção dos executáveis/registro Tauri, a volta do `PATH` do usuário, a
+preservação do driver ODBC (incluindo hash da DLL) e do registro de instalação do PyQt6.
 
 ```powershell
 # Exclusivamente no step Windows hospedado do GitHub Actions, após verificar .sig

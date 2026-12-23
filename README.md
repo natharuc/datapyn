@@ -20,6 +20,7 @@
 <p align="center">
   <a href="#recursos">Recursos</a> |
   <a href="#pynia">Pynia</a> |
+  <a href="#mcp-e-linha-de-comando">MCP e CLI</a> |
   <a href="#instalacao">Instalacao</a> |
   <a href="#atalhos">Atalhos</a> |
   <a href="#testes">Testes</a>
@@ -116,6 +117,20 @@ Tambem ha **completions inline** no editor (ghost text) quando o conector Copilo
 > Uso de LLM e cobrado pelo provedor escolhido (assinatura Copilot ou creditos de API).
 
 Site e documentacao publica: [datapyn.page](https://datapyn.page)
+
+---
+
+## MCP e linha de comando
+
+Agentes de IA (Claude, Codex, Cursor, Copilot, Gemini e outros) consultam as conexões salvas no DataPyn pelo servidor MCP do aplicativo. No terminal, o comando `datapyn` faz o mesmo. Os dois só leem e só alcançam as conexões que você liberar em **Configurações → MCP**; o acesso começa desligado.
+
+```powershell
+datapyn connections
+datapyn tables Vendas --search pedido
+datapyn query Vendas "SELECT status, count(*) AS total FROM Pedidos GROUP BY status"
+```
+
+Como ligar, conectar cada agente e o que protege os seus bancos: [MCP e linha de comando](docs/MCP_AND_CLI.md).
 
 ---
 

@@ -98,7 +98,7 @@ Esses números não incluem pintura da interface nem latência de bancos remotos
 
 No gerador SQL em processo, um catálogo sintético com 10.001 colunas e 402 sugestões em JOIN passou de mediana 46,07 ms/p95 47,14 ms para mediana 1,00 ms/p95 1,25 ms. Um índice de sufixos literais é construído uma vez por schema, em vez de varrer todos os nomes para cada sugestão. Esse ensaio não inclui RPC ou acesso a banco.
 
-Reprodução isolada: `.venv/Scripts/python.exe scripts/tauri/benchmark_autocomplete.py --executable desktop/src-tauri/target/release/datapyn-runtime.exe`. O script cria diretórios/SQLite próprios, verifica as sugestões e encerra o runtime antes da limpeza.
+Reprodução isolada: `.venv/Scripts/python.exe scripts/tauri/benchmark_autocomplete.py --executable build/tauri-runtime/x86_64-pc-windows-msvc/dist/datapyn-runtime/datapyn-runtime.exe`. O script cria diretórios/SQLite próprios, verifica as sugestões e encerra o runtime antes da limpeza.
 
 ## Validação
 

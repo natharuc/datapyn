@@ -8,7 +8,7 @@ permanecem históricos e independentes. Releases Tauri não são promovidas para
 
 | Plataforma | Distribuição histórica PyQt6 | Distribuição Tauri |
 | --- | --- | --- |
-| Windows x86_64 | Setup `.exe`, ZIP | NSIS `.exe` assinado para updater, ZIP com aplicativo e sidecar |
+| Windows x86_64 | Setup `.exe`, ZIP | NSIS `.exe` assinado para updater, ZIP com aplicativo, comando `datapyn` e runtime |
 | Linux x86_64, base Ubuntu 22.04 | DEB, tar.gz | DEB com launcher AppImage por usuário, AppImage assinada, tar.gz portátil com o mesmo launcher |
 | macOS arm64, macOS 14 | DMG | DMG, `.app.tar.gz` assinada para updater |
 
@@ -112,20 +112,23 @@ histórica explícita, como um tag `vX.Y.Z` ou uma branch contendo somente PyQt6
 Os guards legados recusam `main`, refs Tauri e árvores com o aplicativo Tauri.
 
 O build verifica frontend, Python e contratos Rust, empacota o Python com os
-drivers e executa os quatro smokes do sidecar congelado. No macOS, repete os
+drivers e executa os quatro smokes do sidecar congelado e o do comando `datapyn`,
+no terminal e como servidor MCP. No macOS, repete os
 smokes após assinatura da aplicação, com os entitlements de carregamento das
 bibliotecas Python. Cada arquivo `.sig` é verificado contra a chave pública
 embutida por `minisign_verify`, antes de poder ser publicado.
 
 A aceitação também verifica o conteúdo do pacote final, sem abrir o aplicativo
 gráfico: no Linux, extrai o DEB, compara o seed com a AppImage assinada, extrai
-essa imagem e executa os quatro smokes contra o runtime extraído; no macOS,
+essa imagem e executa os quatro smokes contra o runtime extraído, além de usar o
+comando pelo launcher do pacote; no macOS,
 monta o DMG somente para leitura, copia a aplicação, verifica sua assinatura e
-executa os mesmos smokes nessa cópia. Essa etapa recusa execução fora dos
+executa os mesmos smokes e o comando nessa cópia. Essa etapa recusa execução fora dos
 runners correspondentes do GitHub. O conteúdo montado é desmontado antes da
 limpeza do workspace temporário.
 No Windows, um runner hospedado instala silenciosamente o NSIS em uma pasta
-temporária, verifica o runtime instalado com os quatro smokes e desinstala o
+temporária, verifica o runtime instalado com os quatro smokes, usa o comando
+`datapyn`, atualiza com um servidor MCP aberto e desinstala o
 aplicativo de teste; a execução exige as variáveis de um runner Windows x64 e
 não é permitida no computador do usuário. A instalação do ODBC de teste ocorre
 somente nesse runner descartável quando o driver está ausente.
@@ -173,7 +176,9 @@ Execuções simultâneas não expõem uma cópia parcial nem substituem a aplica
 O aplicativo executa e atualiza essa cópia gravável pelo usuário. Uma abertura
 posterior ou `apt upgrade` preserva uma AppImage já atualizada. O tar.gz portátil
 usa o mesmo launcher, inclusive quando a pasta de extração é somente leitura.
-`APPIMAGE_EXTRACT_AND_RUN=1` evita exigir FUSE. Não são gravados dados do Tauri
+`APPIMAGE_EXTRACT_AND_RUN=1` evita exigir FUSE. Os arquivos extraídos são os mesmos
+para o aplicativo e para o comando `datapyn`; `NO_CLEANUP=1` os mantém quando um dos
+dois termina, até a próxima limpeza da pasta temporária. Não são gravados dados do Tauri
 no diretório do PyQt6.
 
 Desinstalar o DEB remove os arquivos do pacote. Configurações, documentos e a

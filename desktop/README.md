@@ -51,7 +51,7 @@ npm run desktop:build -- --no-bundle
 npm run desktop:build
 ```
 
-`runtime:bundle` usa PyInstaller onefile e grava `src-tauri/binaries/datapyn-runtime-<host-triple>[.exe]`. `desktop:build` verifica o runtime congelado antes de chamar Tauri com `src-tauri/tauri.bundle.conf.json`. O projeto-base não declara `externalBin`; o overlay adiciona o sidecar apenas no build distribuível.
+`runtime:bundle` usa PyInstaller. No Windows grava a pasta `build/tauri-runtime/<host-triple>/dist/datapyn-runtime`, que o instalador inclui por `src-tauri/windows/runtime.nsh`; nos outros sistemas grava um único arquivo em `src-tauri/binaries/datapyn-runtime-<host-triple>`. `desktop:build` verifica o runtime congelado antes de chamar Tauri com `src-tauri/tauri.bundle.conf.json`. O projeto-base não declara `externalBin`; o overlay adiciona o sidecar apenas no build distribuível. `src-tauri/src/bin/datapyn.rs` gera o comando [`datapyn`](../docs/MCP_AND_CLI.md), que entrega o terminal ou o agente de IA ao mesmo runtime.
 
 O runtime deve ser construído no mesmo sistema e arquitetura do destino. `--target` aceita o host Rust nativo; o script rejeita cross-compilation do runtime Python. Artefatos gerados ficam em `build/tauri-runtime`, `desktop/src-tauri/binaries` e no target Cargo.
 
