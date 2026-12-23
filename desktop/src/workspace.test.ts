@@ -345,6 +345,14 @@ describe("Eventos isolados por sessão e execução", () => {
 });
 
 describe("Execução e fila", () => {
+  it("drops the previous tab's notice when another tab is activated, never a runtime failure", async () => {
+    const transport = new FakeTransport(), controller = new WorkspaceController(transport); await controller.initialize();
+    const first = controller.session()!, second = controller.createSession(); controller.message("Fila interrompida após erro.");
+    controller.activate(second.id); expect(controller.getSnapshot().message).toBe("Fila interrompida após erro.");
+    controller.activate(first.id); expect(controller.getSnapshot()).toMatchObject({ activeId: first.id, message: "" });
+    transport.unavailable = true; await controller.retryRuntime(); const failure = controller.getSnapshot().message;
+    controller.activate(second.id); expect(controller.getSnapshot()).toMatchObject({ runtimeStatus: "unavailable", activeId: second.id, message: failure }); expect(failure).toBeTruthy();
+  });
   it("protects the captured workspace during asynchronous switch/close while keeping runtime status available",()=>{
     const controller=new WorkspaceController(new FakeTransport()),session=controller.session()!,block=session.blocks[0];
     controller.setEditingLocked(true);

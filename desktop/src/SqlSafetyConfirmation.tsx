@@ -26,6 +26,6 @@ export function SqlSafetyConfirmation() {
       </li>)}</ol>
       {review.code && <details className="sql-safety-source"><summary>{t("Código a executar")}</summary><pre>{review.code}</pre></details>}
     </div>
-    <footer className="modal-footer"><button className="secondary-button" onClick={() => sqlConfirmations.respond(id, false)}>{t("Cancelar")}</button><button className="primary-button" onClick={() => sqlConfirmations.respond(id, true)}>{t("Executar")}</button></footer>
+    <footer className="modal-footer"><button className="secondary-button" onClick={() => sqlConfirmations.respond(id, false)}>{t("Cancelar")}</button><button className="primary-button danger-button" onClick={() => sqlConfirmations.respond(id, true)}>{t("Executar")}</button></footer>
   </Modal>;
 }

@@ -78,12 +78,9 @@ function setup() {
           await (resizeGates.shift() ?? Promise.resolve());
           const layout = { ...node.layout } as Record<string, unknown>;
           for (const [key, value] of Object.entries(update)) {
-            const [section, field] = key.split(".");
-            if (field) {
-              const fields = { ...(layout[section] as object ?? {}) } as Record<string, unknown>;
-              if (value === null) delete fields[field]; else fields[field] = value;
-              layout[section] = fields;
-            } else layout[key] = value;
+            const path = key.split("."), field = path.pop()!;
+            const fields = path.reduce((section, name) => (section[name] = { ...(section[name] as object ?? {}) }) as Record<string, unknown>, layout);
+            if (value === null) delete fields[field]; else fields[field] = value;
           }
           node.layout = layout as Partial<Layout>;
         }
@@ -384,12 +381,22 @@ describe("compact chart display and independent export layout", () => {
     fixture.host.bounds = { width: 900, height: 150 };
     fixture.controller.update(source); await fixture.controller.whenIdle();
     const layout = vi.mocked(fixture.renderer.react).mock.calls[0][2];
-    expect(layout).toMatchObject({ width: 900, height: 150, margin: { l: 56, r: 24, t: 30, b: 32, autoexpand: false } });
-    expect(layout.legend).toMatchObject({ orientation: "h", x: 1, xanchor: "right", y: 1, yanchor: "top" });
+    expect(layout).toMatchObject({ width: 900, height: 150, margin: { l: 56, r: 24, t: 30, b: 8, autoexpand: true } });
+    expect(layout.xaxis).toEqual({ autorange: true, title: {}, tickangle: -35 }); expect(layout.yaxis).toEqual(source.layout!.yaxis);
+    expect(layout.legend).toMatchObject({ orientation: "h", x: 1, xanchor: "right", y: 1, yanchor: "bottom" });
     expect(layout.title).toEqual(source.layout!.title); expect(layout.font).toEqual(source.layout!.font);
     expect(layout.legend!.font).toEqual(source.layout!.legend!.font); expect(source).toEqual(original);
-    expect(layout.height! - layout.margin!.t! - layout.margin!.b!).toBe(88);
+    expect(layout.height! - layout.margin!.t! - layout.margin!.b!).toBe(112);
     await fixture.controller.dispose();
+  });
+
+  it.each([["a pie", "pie", ["shares"], "v", "top"], ["two short names", "bar", ["a", "b"], "h", "bottom"], ["names longer than the title row", "bar", ["first of the long series", "second of the long series"], "h", "top"]] as const)("places the legend of %s in a short dock and puts it back on expansion", async (_name, type, names, orientation, yanchor) => {
+    const fixture = setup(), source = { ...styledFigure(), data: names.map(name => ({ type, name })) as Data[] }; fixture.host.bounds = { width: 1400, height: 150 };
+    fixture.controller.update(source); await fixture.controller.whenIdle();
+    fixture.host.bounds.width = 640; fixture.main.flush(); await fixture.controller.whenIdle();
+    expect(fixture.host.children[0].layout!.legend).toMatchObject({ orientation, x: 1, xanchor: "right", y: 1, yanchor });
+    fixture.host.bounds.height = 600; fixture.main.observers[0].fire(); fixture.main.flush(); await fixture.controller.whenIdle();
+    expect(fixture.host.children[0].layout!.legend).toEqual(source.layout!.legend); await fixture.controller.dispose();
   });
 
   it("restores full styles on expansion and compacts again without replacing the current axes", async () => {
@@ -400,19 +407,19 @@ describe("compact chart display and independent export layout", () => {
     node.layout!.yaxis = { ...node.layout!.yaxis, range: [2.25, 2.75], autorange: false };
     fixture.host.bounds = { width: 1400, height: 850 }; fixture.main.flush(); await fixture.controller.whenIdle();
     expect(node.layout!.margin).toEqual(source.layout!.margin); expect(node.layout!.legend).toEqual(source.layout!.legend);
-    expect(node.layout!.xaxis).toMatchObject({ range: [1.25, 1.75], autorange: false });
+    expect(node.layout!.xaxis).toMatchObject({ range: [1.25, 1.75], autorange: false, title: { text: "X" } });
     expect(node.layout!.yaxis).toMatchObject({ range: [2.25, 2.75], autorange: false });
     await fixture.controller.exportImage("png", 1400, 850);
     const exported = vi.mocked(fixture.renderer.toImage).mock.calls[0][0] as PlotlyDataLayoutConfig;
     expect(exported.layout!.margin).toEqual(source.layout!.margin); expect(exported.layout!.legend).toEqual(source.layout!.legend);
     expect(exported.layout!.xaxis!.range).toEqual([1.25, 1.75]); expect(exported.layout!.yaxis!.range).toEqual([2.25, 2.75]);
     fixture.host.bounds.height = 130; fixture.main.observers[0].fire(); fixture.main.flush(); await fixture.controller.whenIdle();
-    expect(node.layout!.margin).toMatchObject({ t: 30, b: 32, autoexpand: false });
-    expect(node.layout!.legend).toMatchObject({ x: 1, xanchor: "right", y: 1, yanchor: "top" });
+    expect(node.layout!.margin).toMatchObject({ t: 30, b: 8 }); expect(node.layout!.xaxis!.title).toEqual({});
+    expect(node.layout!.legend).toMatchObject({ x: 1, xanchor: "right", y: 1, yanchor: "bottom" });
     expect(node.layout!.xaxis!.range).toEqual([1.25, 1.75]);
     expect(fixture.renderer.react).toHaveBeenCalledTimes(1);
     for (const call of vi.mocked(fixture.renderer.relayout).mock.calls) {
-      expect(Object.keys(call[1]).some(key => /^[xy]axis/.test(key))).toBe(false);
+      expect(Object.keys(call[1]).filter(key => /^[xy]axis/.test(key))).toEqual(["xaxis.title.text"]);
     }
     await fixture.controller.dispose();
   });
@@ -445,7 +452,7 @@ describe("compact chart display and independent export layout", () => {
     const fixture = setup(), source = styledFigure(); fixture.host.bounds = { width: 980, height: 180 };
     fixture.controller.update(source); await fixture.controller.whenIdle(); await fixture.controller.exportImage("svg");
     const [exported, options] = vi.mocked(fixture.renderer.toImage).mock.calls[0] as [PlotlyDataLayoutConfig, unknown];
-    expect(exported.layout).toMatchObject({ width: 980, height: 180, margin: { t: 30, b: 32 }, legend: { x: 1, yanchor: "top" } });
+    expect(exported.layout).toMatchObject({ width: 980, height: 180, margin: { t: 30, b: 8 }, legend: { x: 1, yanchor: "bottom" } });
     expect(options).toEqual({ format: "svg", width: 980, height: 180, scale: 1 });
     expect(source.layout!.margin!.t).toBe(86); await fixture.controller.dispose();
   });
@@ -455,7 +462,7 @@ describe("compact chart display and independent export layout", () => {
     fixture.controller.update(figure("defaults")); await fixture.controller.whenIdle();
     fixture.host.bounds.height = 260; fixture.main.flush(); await fixture.controller.whenIdle();
     const update = vi.mocked(fixture.renderer.relayout).mock.calls[0][1] as Record<string, unknown>;
-    expect(update).toMatchObject({ "margin.t": null, "margin.b": null, "margin.autoexpand": null, "legend.x": null, "legend.y": null, "legend.xanchor": null, "legend.yanchor": null });
+    expect(update).toMatchObject({ "margin.t": null, "margin.b": null, "xaxis.title.text": null, "legend.x": null, "legend.y": null, "legend.xanchor": null, "legend.yanchor": null });
     expect(fixture.host.children[0].layout!.margin!.t).toBeUndefined();
     expect(fixture.host.children[0].layout!.legend!.xanchor).toBeUndefined();
     await fixture.controller.dispose();

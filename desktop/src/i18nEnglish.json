@@ -664,5 +664,12 @@
   "Tenant Microsoft Entra (opcional)": "Microsoft Entra tenant (optional)",
   "Escolher": "Choose",
   "Prévia sem credenciais": "Preview without credentials",
-  "Incluir credencial salva ao copiar": "Include saved credential when copying"
+  "Incluir credencial salva ao copiar": "Include saved credential when copying",
+  "bloco": "block",
+  "Explorador": "Explorer",
+  "Excluir gráfico": "Delete chart",
+  "Execute um bloco para ver as linhas aqui.": "Run a block to see its rows here.",
+  "Textos impressos pelo Python e erros aparecem aqui.": "Text printed by Python and errors appear here.",
+  "Nenhum arquivo recente.": "No recent files.",
+  "Opções da aba": "Tab options"
 }

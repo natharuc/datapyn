@@ -60,6 +60,16 @@ def test_json_preserves_the_rendered_figure_and_styles(chart, tmp_path):
     assert trace["textposition"] == "outside"
 
 
+@pytest.mark.parametrize("size", [2, 40])
+def test_x_labels_tilt_only_when_they_do_not_fit(size):
+    namespace = {"df": pd.DataFrame({"day": pd.date_range("2026-07-01", periods=size), "value": range(size)})}
+    config = {"type": "bar", "x_column": "day", "y_columns": ["value"]}
+    layout = dispatch("result.chart", {"variable_name": "df", "config": config}, namespace, ResultStore(pd, pl))["figure"]["layout"]
+    assert layout["xaxis"]["autotickangles"] == [0, -35] and "tickangle" not in layout["xaxis"]
+    assert layout["xaxis"]["automargin"] and layout["yaxis"]["automargin"]
+    assert layout["margin"]["b"] == 72
+
+
 def test_keep_zero_and_drop_null_modes_preserve_legacy_chart_options(tmp_path):
     namespace = {"df": pd.DataFrame({"group": ["a", "b", "c"], "first": [1, None, 3], "second": [None, 2, 4]})}
     store = ResultStore(pd, pl)

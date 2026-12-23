@@ -492,6 +492,7 @@ def build_chart(params, namespace, store):
         hover_mode = "x unified"
     axis_style = {"showgrid": bool(config.get("show_grid", True)), "gridcolor": grid_color,
                   "linecolor": axis_color, "showline": bool(config.get("show_axis_line", False)), "zeroline": False,
+                  "automargin": True,
                   "tickfont": {"size": tick_size, "color": text_color}}
     title = str(config.get("title", ""))[:1000]
     # The title lives in the container header while the horizontal legend ends
@@ -511,10 +512,8 @@ def build_chart(params, namespace, store):
     elif chart_type == "bar" and config.get("horizontal"):
         figure.update_yaxes(categoryorder="array", categoryarray=labels)
     else:
-        figure.update_xaxes(categoryorder="array", categoryarray=labels)
-        if len(labels) > 8:
-            figure.update_xaxes(tickangle=-35)
-            figure.update_layout(margin={"b": 96})
+        # Labels stay level while they fit. The axis reserves the height they need.
+        figure.update_xaxes(categoryorder="array", categoryarray=labels, autotickangles=[0, -35])
     return capture(store, {"figure": json.loads(json.dumps(figure.to_dict(), cls=PlotlyJSONEncoder)), "config": config,
                            **metrics, "geometry_approximate": metrics.get("geometry_approximate", approximate),
                            "grouping_applied": bool(config.get("group_by") and len(config.get("y_columns", [])) == 1)})

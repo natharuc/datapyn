@@ -23,6 +23,16 @@ A fixture de estilos cobre também preparação, autenticação, erro longo e es
 
 Aceite final de 05/10: 773 testes frontend, 777 runtime, 36 Rust, 65 cenários Monaco headless e 12 cenários de tema passaram. TypeScript, Ruff, build Tauri de produção e os três smokes do runtime congelado passaram; a ponte nativa também foi testada em release com esse sidecar. O pacote atualizado está em `build/tauri-preview-current/`, com frontend e runtime recompilados. Os testes usaram dados sintéticos e SQLite temporário, sem operar o desktop ou conectar a servidores privados.
 
+## Espaçamento, tamanhos e menus — 23/12/2026
+
+- Tudo que acompanha texto usa `rem`: fontes, alturas de barra, larguras de diálogo e de menu. `App.tsx` aplica o tamanho da interface (9 a 24) na raiz do documento, e as medidas crescem juntas. `:root` em `styles.css` deve continuar com `font-size: 12px`, a base da conversão. Traços, raios e ícones continuam em `px`.
+- Botões que abrem um menu usam `MenuButton`. Ele mostra o `ContextMenu` em portal e fecha com Esc, clique externo ou outro clique no botão. Um `<details>` não serve como menu: não fecha sozinho e é cortado em painéis baixos.
+- `.results-panel` é o contêiner `datapyn-panel`, declarado em `styles.css`. A declaração não pode ficar em `chartPanel.css`, que só carrega quando um gráfico é aberto. A grade usa o contêiner para manter a barra em uma linha na largura mínima da janela.
+- Dados e gráficos ficam na mesma faixa de abas. As variáveis que o runtime cria para a conexão (`db_engine`, `db_host` e outras) ficam recolhidas em "Dados da conexão".
+- Cada editor Monaco é montado em um elemento criado pelo documento atual. O React reaproveita o elemento externo quando o painel muda de janela, e o Monaco recusa elementos criados por uma janela já fechada.
+
+Conferido com dados fictícios nos dois temas, em português e inglês, com a interface em 12, 16 e 24 e janelas de 960×640 e 1440×900. Os diálogos principais foram medidos em cinco combinações, sem corte nem rolagem horizontal.
+
 ## Tema e buscas
 
 As superfícies, textos, foco, bordas e estados agora vêm de `desktop/src/theme.css`. Abas ativas, a faixa de resultados, botões de novos blocos, Explorer, menus, modais e Pynia deixam de depender de cores escuras fixas. O tema claro conserva o contraste dos textos e botões de execução.

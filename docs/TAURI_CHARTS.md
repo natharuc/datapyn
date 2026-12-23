@@ -32,7 +32,7 @@ Alterar apenas a aparência pode reutilizar o snapshot já mostrado, sem reler o
 
 `ChartCanvas` serializa desenho, resize, reset de zoom e exportação. O controlador usa o `ownerDocument` e a janela do dock para observar dimensões e agendar pintura; passa largura e altura medidas explicitamente ao Plotly, inclusive em janelas destacadas. Ao destacar/acoplar o dock, recria o nó Plotly no documento atual; ignora callbacks da janela anterior. Ao fechar, espera o desenho/exportação em andamento antes de purgar o nó, rejeita operações pendentes e remove observers/listeners. O `uirevision` mantém zoom para alterações de estilo e o reinicia quando a fonte ou os eixos mudam; o botão de restauração também redefine o zoom.
 
-Em um canvas abaixo de 260 px de altura, a apresentação reduz as margens superior/inferior e posiciona a legenda dentro do gráfico. Ao expandir, restaura as margens e a legenda originais sem redefinir os eixos. Esse ajuste não modifica o snapshot. A exportação gera uma figura independente nas dimensões pedidas, conserva o zoom atual e usa as margens/legenda completas quando a imagem tem altura suficiente. A captura aceita até 40 milhões de pixels, considerando a escala, em acordo com o backend.
+Em um canvas abaixo de 260 px de altura, a apresentação reduz as margens superior/inferior, oculta o nome do eixo X e põe a legenda na linha do título. Se os nomes não cabem ali, a legenda flutua dentro do gráfico; na pizza ela fica na vertical, à direita. Os eixos reservam só o espaço dos próprios rótulos. Ao expandir, restaura as margens, o nome do eixo e a legenda originais sem redefinir os eixos. Esse ajuste não modifica o snapshot. A exportação gera uma figura independente nas dimensões pedidas, conserva o zoom atual e usa as margens/legenda completas quando a imagem tem altura suficiente. A captura aceita até 40 milhões de pixels, considerando a escala, em acordo com o backend.
 
 ## Agregação, precisão e limites
 
@@ -68,7 +68,7 @@ Cada resposta de `result.chart` inclui um `chart_id` opaco, pertencente ao kerne
 
 O painel captura os bytes da figura antes de abrir o diálogo nativo de destino e envia `chart_id` e, para imagens, esses bytes. Mudanças na fonte enquanto o diálogo está aberto não combinam uma imagem nova com uma configuração antiga. As gravações são atômicas. Operações MCP sem canvas podem usar o renderer Agg Qt-free, cujo nome aparece em `renderer`; ele produz uma representação estática e não é o renderer JavaScript. O RPC ainda aceita exportar diretamente uma variável/configuração quando não foi fornecido um ID, preparando nesse caso uma nova figura.
 
-Título e legenda ocupam bandas separadas no topo da figura completa, inclusive nas imagens exportadas. Em docks baixos a legenda é interna.
+Título e legenda ocupam bandas separadas no topo da figura completa, inclusive nas imagens exportadas. Em docks baixos as duas dividem a mesma linha, quando cabem. Os rótulos do eixo X ficam na horizontal e só se inclinam quando não cabem.
 
 Os snapshots são temporários. Reabrir o aplicativo, reiniciar/fechar o kernel ou exceder os oito snapshots/16 MiB pode invalidar um ID; a resposta pede gerar a prévia novamente. Eles não são gravados no `.dpw` nem no cache Parquet. IDs de outra sessão são rejeitados.
 

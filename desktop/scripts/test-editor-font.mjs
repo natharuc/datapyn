@@ -97,6 +97,14 @@ try {
     await size(18.3);
     await page.evaluate(() => window.editorFontTest.burst([100])); await size(17.3);
   });
+  await test("an editor created in another document still works after its panel returns to the main window", async () => {
+    await page.evaluate(() => window.editorFontTest.openDetached());
+    await page.waitForFunction(() => window.editorFontTest.detached()?.owner === "child");
+    await page.evaluate(() => window.editorFontTest.closeDetached());
+    await page.waitForFunction(() => window.editorFontTest.detached()?.owner === "main", null, {timeout: 5000});
+    await page.evaluate(() => window.editorFontTest.focusDetached()); await page.keyboard.press("Control+End"); await page.keyboard.type("0");
+    assert.deepEqual(await page.evaluate(() => window.editorFontTest.detached()), {owner: "main", text: "SELECT 10", height: 120});
+  });
   assert.deepEqual(errors, []);
   const previews = resolve(root, "../.tooling/editor-font-previews"); await mkdir(previews, {recursive: true});
   for (const pixels of [8, 13.5, 32]) {
