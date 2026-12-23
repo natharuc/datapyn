@@ -1,11 +1,16 @@
+#[cfg(target_os = "linux")]
+pub mod command_line;
 mod execution_notifications;
 #[cfg(windows)]
 mod notification_activator;
 #[cfg(windows)]
 mod notification_identity;
 mod runtime;
+mod runtime_location;
 mod updater_channel;
 mod window_frame;
+#[cfg(windows)]
+mod windows_job;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

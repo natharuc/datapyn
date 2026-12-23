@@ -18,6 +18,9 @@ use tokio::sync::oneshot;
 
 #[path = "runtime_lifecycle.rs"]
 mod lifecycle;
+use crate::runtime_location::runtime_command;
+#[cfg(windows)]
+use crate::windows_job;
 use lifecycle::RuntimeLifecycle;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -610,70 +613,6 @@ fn fail_pending(pending: &Pending, error: &str) {
     }
 }
 
-fn runtime_command() -> Result<Command, String> {
-    #[cfg(debug_assertions)]
-    {
-        use std::path::{Path, PathBuf};
-        let repo = std::env::var_os("DATAPYN_REPO_ROOT")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../..")
-                    .to_path_buf()
-            });
-        let python = std::env::var_os("DATAPYN_RUNTIME_PYTHON")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                repo.join(if cfg!(windows) {
-                    ".venv/Scripts/python.exe"
-                } else {
-                    ".venv/bin/python"
-                })
-            });
-        if !python.is_file() {
-            return Err(format!(
-                "Python environment not found at {}. Run uv sync --dev in the repository.",
-                python.display()
-            ));
-        }
-        let mut command = Command::new(python);
-        command.args(["-u", "-m", "datapyn_runtime"]);
-        command.current_dir(&repo);
-        let mut paths = vec![repo.join("source")];
-        if let Some(existing) = std::env::var_os("PYTHONPATH") {
-            paths.extend(std::env::split_paths(&existing));
-        }
-        command.env(
-            "PYTHONPATH",
-            std::env::join_paths(paths).map_err(|error| error.to_string())?,
-        );
-        command.env("PYTHONUTF8", "1");
-        Ok(command)
-    }
-    #[cfg(not(debug_assertions))]
-    {
-        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-        let parent = executable
-            .parent()
-            .ok_or("Desktop executable directory unavailable")?;
-        let runtime = parent.join(if cfg!(windows) {
-            "datapyn-runtime.exe"
-        } else {
-            "datapyn-runtime"
-        });
-        if !runtime.is_file() {
-            return Err(
-                "Bundled Python runtime is missing. Build with the sidecar bundle configuration."
-                    .into(),
-            );
-        }
-        let mut command = Command::new(runtime);
-        command.env_remove("PYTHONHOME").env_remove("PYTHONPATH");
-        command.env("PYTHONUTF8", "1");
-        Ok(command)
-    }
-}
-
 fn configure_app_storage(command: &mut Command, state: &std::path::Path) {
     // Never inherit a PyQt workspace or a development profile from the shell.
     // The broker selects individual Tauri profiles underneath this directory.
@@ -706,68 +645,6 @@ mod storage_tests {
             values[std::ffi::OsStr::new("DATAPYN_TAURI_VERSION")],
             Some(std::ffi::OsStr::new(env!("CARGO_PKG_VERSION")))
         );
-    }
-}
-
-#[cfg(windows)]
-mod windows_job {
-    use std::{mem, os::windows::io::AsRawHandle, process::Child, ptr};
-    use windows_sys::Win32::{
-        Foundation::{CloseHandle, HANDLE},
-        System::JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        },
-    };
-
-    pub struct Job(HANDLE);
-    // Windows job handles are process-wide and may be closed from any thread.
-    // The handle is owned by this object and remains valid until Drop.
-    unsafe impl Send for Job {}
-    unsafe impl Sync for Job {}
-    impl Job {
-        pub fn terminate(&self) {
-            unsafe {
-                let _ = TerminateJobObject(self.0, 1);
-            }
-        }
-
-        pub fn assign(child: &Child) -> Result<Self, String> {
-            unsafe {
-                let handle = CreateJobObjectW(ptr::null(), ptr::null());
-                if handle.is_null() {
-                    return Err(format!(
-                        "Unable to create runtime process group: {}",
-                        std::io::Error::last_os_error()
-                    ));
-                }
-                let job = Self(handle);
-                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
-                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-                if SetInformationJobObject(
-                    handle,
-                    JobObjectExtendedLimitInformation,
-                    &info as *const _ as *const _,
-                    mem::size_of_val(&info) as u32,
-                ) == 0
-                    || AssignProcessToJobObject(handle, child.as_raw_handle()) == 0
-                {
-                    return Err(format!(
-                        "Unable to supervise runtime process group: {}",
-                        std::io::Error::last_os_error()
-                    ));
-                }
-                Ok(job)
-            }
-        }
-    }
-    impl Drop for Job {
-        fn drop(&mut self) {
-            unsafe {
-                CloseHandle(self.0);
-            }
-        }
     }
 }
 
