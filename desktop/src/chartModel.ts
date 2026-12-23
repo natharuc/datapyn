@@ -58,8 +58,8 @@ export function chartPreparationKey(source: Record<string, unknown>, config: Cha
 
 export function chartThemeConfig(config: ChartConfig, light: boolean): ChartConfig {
   const defaults = light
-    ? { background_color: "#ffffff", text_color: "#263448", grid_color: "#e0e6ef", axis_color: "#8392a8" }
-    : { background_color: "#1e2024", text_color: "#dedfe3", grid_color: "#34373d", axis_color: "#979da6" };
+    ? { background_color: "#ffffff", text_color: "#15181e", grid_color: "#dbe1ea", axis_color: "#5d6675" }
+    : { background_color: "#1c1f23", text_color: "#eceef2", grid_color: "#30353c", axis_color: "#989fab" };
   return { ...config, ...Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, config[key] || value])), label_color: config.label_color || config.text_color || defaults.text_color };
 }
 

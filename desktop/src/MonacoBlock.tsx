@@ -33,17 +33,30 @@ import { normalizeEditorFontSize } from "./preferences";
 import { bindEditorFontZoom, editorFontOptions } from "./editorFont";
 
 (globalThis as typeof globalThis & { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = { getWorker: () => new EditorWorker() };
+// The editor sits on the block: its colors are the tokens of theme.css, with the blue and amber of the brand in the code.
+// Monaco files JOIN, AND, IN and NULL under the SQL operators.
+const syntaxRules = (keyword: string, text: string, routine: string, number: string, comment: string) => [
+  { token: "keyword", foreground: keyword }, { token: "string", foreground: text }, { token: "string.sql", foreground: text },
+  { token: "predefined.sql", foreground: routine }, { token: "operator.sql", foreground: keyword }, { token: "number", foreground: number }, { token: "comment", foreground: comment },
+];
 monaco.editor.defineTheme("datapyn", {
   base: "vs-dark", inherit: true,
-  rules: [{ token: "keyword", foreground: "8eaeff" }, { token: "string", foreground: "80c9a0" },
-    { token: "string.sql", foreground: "80c9a0" }, { token: "predefined.sql", foreground: "c9b0ee" }, { token: "operator.sql", foreground: "a7abb3" },
-    { token: "number", foreground: "e7b775" }, { token: "comment", foreground: "657791" }],
-  colors: { "editor.background": "#1e2024", "editor.foreground": "#d8dce3", "editorLineNumber.foreground": "#7a808b",
-    "editorLineNumber.activeForeground": "#b5bdc8", "editor.lineHighlightBackground": "#282c33", "editor.selectionBackground": "#3b5067",
-    "editorCursor.foreground": "#b8c9da", "editorIndentGuide.background1": "#343840", "editorWidget.background": "#252930" },
+  rules: syntaxRules("9ab7ff", "ffd27a", "7fd8c4", "ff9e8a", "8a919d"),
+  colors: { "editor.background": "#1c1f23", "editor.foreground": "#eceef2", "editorLineNumber.foreground": "#7c8490", "editorLineNumber.activeForeground": "#eceef2",
+    "editor.lineHighlightBackground": "#25292e", "editor.selectionBackground": "#2c4a96", "editorCursor.foreground": "#ffc53d", "editorIndentGuide.background1": "#30353c",
+    "editorWidget.background": "#282c32", "editorWidget.border": "#474d57", "editorSuggestWidget.selectedBackground": "#3369ff", "editorSuggestWidget.selectedForeground": "#ffffff",
+    "editorSuggestWidget.selectedIconForeground": "#ffffff", "editorSuggestWidget.highlightForeground": "#9ab7ff", "editorSuggestWidget.focusHighlightForeground": "#ffd27a", "focusBorder": "#7ea2ff",
+    "scrollbar.shadow": "#00000000", "scrollbarSlider.background": "#474d5780", "scrollbarSlider.hoverBackground": "#5b626ecc", "scrollbarSlider.activeBackground": "#6d7583" },
 });
-
-monaco.editor.defineTheme("datapyn-light",{base:"vs",inherit:true,rules:[{token:"keyword",foreground:"2854c5"},{token:"string",foreground:"187442"},{token:"string.sql",foreground:"187442"},{token:"predefined.sql",foreground:"7a3fb0"},{token:"operator.sql",foreground:"536174"},{token:"number",foreground:"a65508"},{token:"comment",foreground:"778497"}],colors:{"editor.background":"#ffffff","editor.foreground":"#243047","editorLineNumber.foreground":"#a6b0c0","editorLineNumber.activeForeground":"#53647e","editor.lineHighlightBackground":"#f6f8fc","editor.selectionBackground":"#d7e4ff","editorCursor.foreground":"#3369ff","editorIndentGuide.background1":"#e8edf5","editorWidget.background":"#f4f7fc"}});
+monaco.editor.defineTheme("datapyn-light", {
+  base: "vs", inherit: true,
+  rules: syntaxRules("1f4fd6", "8a5a00", "0b6e63", "b5401f", "667080"),
+  colors: { "editor.background": "#ffffff", "editor.foreground": "#15181e", "editorLineNumber.foreground": "#7b8494", "editorLineNumber.activeForeground": "#15181e",
+    "editor.lineHighlightBackground": "#f4f7fb", "editor.selectionBackground": "#c9d8ff", "editorCursor.foreground": "#3369ff", "editorIndentGuide.background1": "#dbe1ea",
+    "editorWidget.background": "#ffffff", "editorWidget.border": "#b9c3d1", "editorSuggestWidget.selectedBackground": "#3369ff", "editorSuggestWidget.selectedForeground": "#ffffff",
+    "editorSuggestWidget.selectedIconForeground": "#ffffff", "editorSuggestWidget.highlightForeground": "#1f4fd6", "editorSuggestWidget.focusHighlightForeground": "#ffd27a", "focusBorder": "#3369ff",
+    "scrollbar.shadow": "#00000000", "scrollbarSlider.background": "#b9c3d180", "scrollbarSlider.hoverBackground": "#9aa6b8cc", "scrollbarSlider.activeBackground": "#8391a8" },
+});
 let activeTheme="datapyn";
 function applyTheme(preferences?:EditorPreferences,view:Window=window){const name=preferences?.theme==="light"||(preferences?.theme==="system"&&view.matchMedia("(prefers-color-scheme: light)").matches)?"datapyn-light":"datapyn";if(name!==activeTheme){monaco.editor.setTheme(name);activeTheme=name;}}
 

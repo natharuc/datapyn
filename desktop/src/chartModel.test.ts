@@ -54,7 +54,7 @@ describe("chart configuration and session identity", () => {
     const latest={...source,result_id:"new"}; expect(latestChartSource("vendas",[source,{...source,variable_name:"other"},latest])).toBe(latest);
   });
   it("follows the app theme while conserving explicitly configured colors", () => {
-    expect(chartThemeConfig({},true)).toMatchObject({background_color:"#ffffff",text_color:"#263448"});
+    expect(chartThemeConfig({},true)).toMatchObject({background_color:"#ffffff",text_color:"#15181e"});
     expect(chartThemeConfig({background_color:"#123456",text_color:"red"},true)).toMatchObject({background_color:"#123456",text_color:"red",label_color:"red"});
   });
 });
