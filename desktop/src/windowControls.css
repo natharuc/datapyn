@@ -1,0 +1,16 @@
+/* The header replaces the native title bar on Windows: drag, double click and the window menu come from app-region. */
+[data-title-bar] :is(.window-top,.app-crash-screen) { app-region: drag; }
+[data-title-bar] :is(.app-header button,.session-tab,.new-session,.app-crash-screen > div,.window-controls,.modal,.data-modal,.datapyn-context-menu,.block-scope-popover,.column-header-popup,.notification-toasts,.monaco-hover,.suggest-widget) { app-region: no-drag; }
+/* A click outside an open menu belongs to the page, which closes it. */
+[data-title-bar]:has(.datapyn-context-menu,.block-scope-popover,.column-header-popup) .window-top { app-region: no-drag; }
+[data-title-bar] .app-header { padding-right: 146px; }
+
+/* Above the dialogs, as a native title bar is: the window can always be moved, minimized and closed. */
+.window-controls { position: fixed; top: 0; right: 0; z-index: 10100; display: flex; height: 4rem; color: var(--on-brand); }
+.window-controls button { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; }
+.window-controls path { fill: none; stroke: currentColor; }
+.window-controls button.hovered { background: #ffffff29; }
+.window-controls button.pressed { background: #ffffff1a; }
+.window-controls .close.hovered { background: #c42b1c; }
+.window-controls .close.pressed { background: #b3271a; }
+.window-controls.inactive button:not(.hovered) svg { opacity: .6; }

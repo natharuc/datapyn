@@ -59,6 +59,7 @@ import {useStartupSplash} from "./useStartupSplash";
 import {PANEL_IDS,isBottomPanel,type BottomPanelId,type DockingControls,type PanelId} from "./dockingLayout";
 import {normalizeMainWindowLayout,type MainWindowLayout} from "./windowLayout";
 import {useWindowLayout} from "./useWindowLayout";
+import {ownTitleBar} from "./WindowControls";
 import {flushNativePopoutLayouts,nativePopoutLabel} from "./nativePopoutLayout";
 import { findInDocuments, hasFocusedDocument } from "./documentWindows";
 import {OutputRevealTracker} from "./outputReveal";
@@ -713,7 +714,7 @@ export function App() {
   const runDisabled=blockRunDisabled || focusedRecovery?.phase==="recovering" || Boolean(focusedRecovery?.acknowledgement_required);
   return <div className="app-shell">
     <SqlSafetyConfirmation/>
-    <div className="window-top"><header className="app-header">
+    <div className="window-top" data-tauri-drag-region={ownTitleBar ? "deep" : undefined}><header className="app-header">
       <div className="brand"><span className="brand-symbol" aria-hidden="true"/><span>{translateUi("DataPyn")}</span></div>
       <nav className="app-menu" aria-label={translateUi("Arquivos e configurações")}>
         <button title={shortcuts.open} onClick={() => run(openDocument())}>{translateUi("Abrir")}</button>
