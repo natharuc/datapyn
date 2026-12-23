@@ -9,6 +9,8 @@ const pending=new Map<string,Promise<void>>();
 function update(next:StartupSnapshot){const accepted=acceptStartupSnapshot(snapshot,next);if(accepted !== snapshot){snapshot=accepted;subscribers.forEach(fn=>fn());}}
 export const subscribeStartup=(fn:()=>void)=>{subscribers.add(fn);return()=>{subscribers.delete(fn);};};
 export const getStartupSnapshot=()=>snapshot;
+/** The splash covers the interface until the workspace is usable. The browser preview has none. */
+export const isStarting=()=>isTauri() && snapshot.phase !== "ready";
 
 /** Installed before importing React so bundle/render failures can still be retried. */
 export async function initializeStartup(){

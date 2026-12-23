@@ -198,6 +198,7 @@
   "O diagnóstico do runtime está indisponível.": "Runtime diagnostics are unavailable.",
   "A versão do aplicativo está indisponível.": "The application version is unavailable.",
   "A interface encontrou um erro.": "The interface encountered an error.",
+  "Ocorreu um erro inesperado. Se algo não responder, reabra o aplicativo.": "An unexpected error occurred. If something stops responding, reopen the app.",
   "Reabra o aplicativo para recuperar as análises salvas automaticamente.": "Reopen the application to recover automatically saved analyses.",
   "Você pode salvar um diagnóstico com versões e informações do sistema, sem código, dados ou credenciais.": "You can save diagnostics with versions and system information, excluding code, data and credentials.",
   "Reabrir aplicativo": "Reopen application",
