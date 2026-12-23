@@ -1,5 +1,8 @@
 """Static editor diagnostics: real parsers, no execution or database access."""
 
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -163,6 +166,26 @@ def test_cancelled_and_exhausted_budget_return_partial(monkeypatch):
     monkeypatch.setattr(syntax, "SYNTAX_BUDGET_SECONDS", 0)
     result = check("SELECT FROM", "sql")
     assert result["status"] == "partial" and result["markers"] == []
+
+
+def test_loading_the_sql_parser_does_not_consume_the_analysis_budget():
+    # Only a new process still has the parser to load, as in the first SQL block of each start.
+    code = """
+import json, sys, time
+from types import SimpleNamespace
+from datapyn_runtime import syntax_diagnostics as syntax
+loaded_at_start = []
+def clock():
+    loaded_at_start.append("sqlglot.dialects" in sys.modules)
+    return time.perf_counter()
+syntax.time = SimpleNamespace(perf_counter=clock)
+result = syntax.diagnose({"language": "sql", "code": "SELECT 1 AS total", "db_type": "sqlserver"})
+print(json.dumps([loaded_at_start[0], result["status"]]))
+"""
+    run = subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(ROOT / "source")},
+                         capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == [True, "complete"]
 
 
 def test_inactive_peer_syntax_does_not_prevent_current_block_syntax_validation():
