@@ -34,6 +34,30 @@ Aceite final de 05/10: 773 testes frontend, 777 runtime, 36 Rust, 65 cenários M
 
 Conferido com dados fictícios nos dois temas, em português e inglês, com a interface em 12, 16 e 24 e janelas de 960×640 e 1440×900. Os diálogos principais foram medidos em cinco combinações, sem corte nem rolagem horizontal.
 
+## Aparência própria — 23/12/2026
+
+O app inteiro segue a linguagem da tela de abertura: azul da marca em áreas chapadas, o símbolo recortado em um tom mais escuro, títulos em negrito e âmbar no botão Executar. Nenhum controle mudou de lugar nem de função. Os atalhos de Abrir e Salvar, antes escritos no cabeçalho, agora aparecem na dica do botão.
+
+Regras para telas novas:
+
+- As cores vêm de `theme.css`. Azul marca seleção, foco e a ação principal dos diálogos. Âmbar fica para Executar e para o que precisa aparecer sobre o azul.
+- O canvas, o editor e a janela não leem essas variáveis. `gridColors.ts`, `chartModel.ts`, `MonacoBlock.tsx`, `splash.css`, `index.html`, `splash.html`, `tauri.conf.json` e `window_frame.rs` repetem alguns valores. `gridColors.test.ts` confere só a grade e o gráfico; o resto precisa ser trocado junto.
+- Painéis são blocos separados por um vão de 6 px na cor da janela, sem linhas entre eles. Os cantos têm 4 px em botões e campos e 6 px em blocos, diálogos e menus.
+- Não use faixa colorida na lateral, bolinha de status, contorno tracejado nem título em maiúsculas. O estado normal não precisa de aviso: a barra inferior só mostra o runtime quando ele está fora do ar.
+- Fonte monoespaçada só em código e dados.
+- O rodapé dos diálogos fica sempre visível, e o conteúdo rola atrás dele.
+- Painéis flutuantes ficam fora de `.datapyn-dock`. As regras do Dockview em `docking.css` precisam valer também para `.dv-shell`.
+
+### Barra de título no Windows
+
+No Windows, o cabeçalho do app é a barra de título da janela principal. `lib.rs` tira a barra nativa e `window_frame.rs` avisa a página, que desenha os botões em `WindowControls.tsx`. No Linux e no macOS a barra do sistema continua.
+
+- Arrastar, maximizar com clique duplo e abrir o menu da janela vêm de `app-region: drag`, em `windowControls.css`. Os botões do cabeçalho já são exceção. Outro tipo de controle ali, ou uma camada que passe por cima do cabeçalho, precisa entrar na lista de `no-drag`; sem isso, o clique arrasta a janela.
+- Uma janela filha invisível cobre os três botões e responde ao Windows por eles. É ela que abre os layouts de encaixe do Windows 11, e continua respondendo com a página ocupada. Se ela não puder ser criada, os botões funcionam pela página, sem os layouts.
+- Painéis em janela separada mantêm a barra nativa, pintada de azul no Windows 11.
+
+Conferido no app compilado, com dados fictícios: maximizar, restaurar, minimizar, fechar, menu da janela, bordas de redimensionar, janela separada e tamanho e posição iguais depois de reabrir, inclusive maximizada. Os layouts de encaixe, as escalas de 125% e 150% e o Windows 10 ainda dependem de conferência manual.
+
 ## Tema e buscas
 
 As superfícies, textos, foco, bordas e estados agora vêm de `desktop/src/theme.css`. Abas ativas, a faixa de resultados, botões de novos blocos, Explorer, menus, modais e Pynia deixam de depender de cores escuras fixas. O tema claro conserva o contraste dos textos e botões de execução.
