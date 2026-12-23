@@ -76,7 +76,10 @@ Um push em `main` publica automaticamente a versão dos manifests quando o tag
 três plataformas; somente depois publica a release, criando o tag nesse SHA e
 promovendo o feed. Se o tag já existe, os jobs de build e publicação são ignorados.
 Cada plataforma executa `pip-audit` com as dependências do lock antes de compilar
-e assinar os instaladores. Uma falha na auditoria impede a publicação.
+e assinar os instaladores. Uma falha na auditoria impede a publicação. A única
+exceção é o alerta CVE-2026-137940 (`ImageMath` do Pillow), sem versão corrigida e
+sem uso no aplicativo: retire `--ignore-vuln` dos dois workflows quando o Pillow
+do lock mudar. O teste do pipeline cobra essa retirada.
 Para a próxima release, primeiro atualize os manifests e lockfiles no commit
 que será integrado em `main`.
 
