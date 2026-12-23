@@ -144,6 +144,25 @@ function Assert-DataPynRemovedAssociations {
     if ($null -ne (Read-DataPynAssociationValues -Path 'Software\DataPynTauri\Capabilities')) { throw 'Uninstall retained Default Apps capabilities.' }
 }
 
+function Start-DataPynCiServer {
+    # What an AI agent does: the server stays open while its input does.
+    param([string]$FilePath)
+    $null = Assert-DataPynHostedWindowsRunner
+    $start = [System.Diagnostics.ProcessStartInfo]::new($FilePath, 'mcp')
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $server = [System.Diagnostics.Process]::Start($start)
+    Start-Sleep -Seconds 3
+    if ($server.HasExited) { throw "The MCP server ended with exit code $($server.ExitCode)." }
+    return $server
+}
+
+function Read-DataPynCiUserPath {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    try { return [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') } finally { $key.Dispose() }
+}
+
 function Invoke-DataPynCiProcess {
     param([string]$FilePath, [string[]]$Arguments, [string]$LogBase, [int[]]$SuccessCodes = @(0))
     $null = Assert-DataPynHostedWindowsRunner
@@ -221,7 +240,10 @@ function Invoke-DataPynWindowsInstallationSmoke {
     }
     $odbcBefore = Get-DataPynOdbcFingerprint | ConvertTo-Json -Compress
     $main = Join-Path $installDirectory 'datapyn-desktop.exe'
-    $sidecar = Join-Path $installDirectory 'datapyn-runtime.exe'
+    $sidecar = Join-Path $installDirectory "datapyn-runtime\$($configuration.version)\datapyn-runtime.exe"
+    $commandLine = Join-Path $installDirectory 'bin\datapyn.exe'
+    $previousRuntime = Join-Path $installDirectory 'datapyn-runtime\0.0.1'
+    $server = $null
     $uninstaller = Join-Path $installDirectory 'uninstall.exe'
     $installationAttempted = $false
     $uninstalled = $false
@@ -256,10 +278,14 @@ function Invoke-DataPynWindowsInstallationSmoke {
         $installationAttempted = $true
         $null = Invoke-DataPynCiProcess -FilePath $InstallerPath -Arguments (Get-DataPynSilentInstallArguments $installDirectory) `
             -LogBase (Join-Path $testRoot 'setup') -SuccessCodes @(0, 3010)
-        foreach ($path in @($main, $sidecar, $uninstaller)) {
+        foreach ($path in @($main, $sidecar, $commandLine, $uninstaller)) {
             if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {
                 throw "Installed artifact is missing or empty: $path"
             }
+        }
+        # The PATH may lead to this folder, so it holds nothing but the command.
+        if ((Get-ChildItem -LiteralPath (Split-Path $commandLine)).Count -ne 1 -or (Test-Path -LiteralPath (Join-Path $installDirectory 'datapyn.exe'))) {
+            throw 'The datapyn command is not alone in its folder.'
         }
         $record = Read-DataPynUninstallRecord -ProductName $productName
         if (-not $record -or $record['DisplayName'] -ne $productName -or
@@ -274,11 +300,26 @@ function Invoke-DataPynWindowsInstallationSmoke {
             }
         }
         Assert-DataPynInstalledAssociations -MainPath $main -SqlDefault $fixtureProgId -DpwDefault $dpwDefault -UserChoices $userChoices
+        # An update leaves the server of an agent alone and removes what the
+        # previous versions left, both the single file and another folder.
+        $server = Start-DataPynCiServer -FilePath $commandLine
+        New-Item -ItemType Directory -Path $previousRuntime | Out-Null
+        foreach ($path in @((Join-Path $previousRuntime 'datapyn-runtime.exe'), (Join-Path $installDirectory 'datapyn-runtime.exe'))) {
+            Set-Content -LiteralPath $path -Value 'previous version'
+        }
         # /UPDATE follows the automatic-updater path and must not claim SQL or
         # corrupt a default on reinstall. /D remains the final argument.
         $null = Invoke-DataPynCiProcess -FilePath $InstallerPath -Arguments (@('/UPDATE') + (Get-DataPynSilentInstallArguments $installDirectory)) `
             -LogBase (Join-Path $testRoot 'update-associations') -SuccessCodes @(0, 3010)
         Assert-DataPynInstalledAssociations -MainPath $main -SqlDefault $fixtureProgId -DpwDefault $dpwDefault -UserChoices $userChoices
+        if ($server.HasExited) { throw 'The update ended the MCP server of an agent.' }
+        $server.StandardInput.Close()
+        if (-not $server.WaitForExit(30000)) { throw 'The MCP server did not end with its agent.' }
+        if ((Test-Path -LiteralPath $previousRuntime) -or (Test-Path -LiteralPath (Join-Path $installDirectory 'datapyn-runtime.exe'))) {
+            throw 'The update kept the runtime of a previous version.'
+        }
+        $null = Invoke-DataPynCiProcess -FilePath $PythonPath -LogBase (Join-Path $testRoot 'smoke_command.py') `
+            -Arguments @(('"' + (Join-Path $repository 'scripts/tauri/smoke_command.py') + '"'), '--executable', ('"' + $commandLine + '"'))
         # Run only the installed headless sidecar. Never open the desktop GUI.
         foreach ($smoke in @('smoke_runtime.py', 'smoke_parity.py', 'smoke_persistence.py', 'smoke_distribution.py')) {
             $script = Join-Path $repository ('scripts/tauri/' + $smoke)
@@ -286,9 +327,19 @@ function Invoke-DataPynWindowsInstallationSmoke {
             $null = Invoke-DataPynCiProcess -FilePath $PythonPath -Arguments @(('"' + $script + '"'), '--executable', ('"' + $sidecar + '"')) `
                 -LogBase (Join-Path $testRoot $smoke)
         }
+        # Uninstalling takes the command out of the PATH and ends an open server.
+        $userPath = Read-DataPynCiUserPath
+        $environmentKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+        try { $environmentKey.SetValue('Path', ($userPath.TrimEnd(';') + ';' + (Split-Path $commandLine)), 'ExpandString') } finally { $environmentKey.Dispose() }
+        $server = Start-DataPynCiServer -FilePath $commandLine
         $null = Invoke-DataPynCiProcess -FilePath $uninstaller -Arguments (Get-DataPynSilentUninstallArguments $installDirectory) `
             -LogBase (Join-Path $testRoot 'uninstall')
         $uninstalled = $true
+        if (-not $server.WaitForExit(10000)) { throw 'Uninstall left the MCP server open.' }
+        if ((Read-DataPynCiUserPath) -ne $userPath.TrimEnd(';')) { throw 'Uninstall did not restore the PATH of the user.' }
+        foreach ($path in @((Join-Path $installDirectory 'bin'), (Join-Path $installDirectory 'datapyn-runtime'))) {
+            if (Test-Path -LiteralPath $path) { throw "Uninstall preserved an application folder: $path" }
+        }
         $dpwAfterUninstall = if ($dpwDefault -eq 'app.datapyn.tauri.dpw') { '' } else { $dpwDefault }
         Assert-DataPynRemovedAssociations -SqlDefault $fixtureProgId -DpwDefault $dpwAfterUninstall -UserChoices $userChoices
         if ($legacyAssociationAbsent) {
@@ -330,10 +381,11 @@ function Invoke-DataPynWindowsInstallationSmoke {
         ) | ConvertTo-Json -Compress
         if ($legacyAfter -ne $legacyBefore) { throw 'The PyQt installer identity was changed by Tauri.' }
         [ordered]@{ status = 'passed'; product = $productName; version = $configuration.version;
-                    installed_sidecar_smokes = 4; scope = 'currentUser'; odbc_preserved = $true;
+                    installed_sidecar_smokes = 4; command_smoke = $true; update_with_open_server = $true; user_path_restored = $true; scope = 'currentUser'; odbc_preserved = $true;
                     sql_dpw_associations = $true; existing_defaults_preserved = $true; protected_user_choices_preserved = $true;
                     pyqt_identity_preserved = $true; logs = $testRoot } | ConvertTo-Json -Compress | Write-Host
     } finally {
+        if ($server -and -not $server.HasExited) { $server.Kill() }
         if ($installationAttempted -and -not $uninstalled -and (Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
             try {
                 $null = Invoke-DataPynCiProcess -FilePath $uninstaller -Arguments (Get-DataPynSilentUninstallArguments $installDirectory) `

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { basename, join, resolve, sep } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileSha256, stableVersion } from "./release.mjs";
 import { repoRoot, runtimePython } from "./common.mjs";
@@ -21,6 +21,12 @@ function frozenSmokes(runtime, invokeCommand, env) {
   if (!existsSync(runtime)) throw new Error(`The installed package does not contain its runtime: ${runtime}`);
   const python = runtimePython(env);
   for (const script of ["smoke_runtime.py", "smoke_parity.py", "smoke_persistence.py", "smoke_distribution.py"]) invokeCommand(python, [join(repoRoot, "scripts/tauri", script), "--executable", runtime], { env });
+}
+
+// The `datapyn` command, as a terminal and an AI agent start it. It opens no window.
+function commandSmoke([program, ...firstArguments], invokeCommand, env) {
+  if (!existsSync(program)) throw new Error(`The installed package does not contain its command: ${program}`);
+  invokeCommand(runtimePython(env), [join(repoRoot, "scripts/tauri/smoke_command.py"), "--executable", program, "--", ...firstArguments], { env });
 }
 
 export function smokeInstalled({ directory, version, env = process.env, platform = process.platform, execute = invoke }) {
@@ -45,6 +51,10 @@ export function smokeInstalled({ directory, version, env = process.env, platform
       delete extractionEnv.APPIMAGE_EXTRACT_AND_RUN;
       execute(installedSeed, ["--appimage-extract"], { cwd: extraction, env: extractionEnv });
       frozenSmokes(join(extraction, "squashfs-root/usr/bin/datapyn-runtime"), execute, env);
+      const unpacked = join(workspace, "unpacked");
+      mkdirSync(unpacked);
+      commandSmoke([join(packageDirectory, "usr/bin/datapyn-tauri"), "--cli"], execute, { ...env, DATAPYN_TAURI_SEED_ROOT: dirname(installedSeed), XDG_DATA_HOME: join(workspace, "data"), TMPDIR: unpacked });
+      if (!readdirSync(unpacked).some(name => existsSync(join(unpacked, name, "usr/bin/datapyn-runtime")))) throw new Error("A command that ended removed the unpacked files that the application shares with it.");
     } else {
       mkdirSync(mount);
       execute("hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, resolve(directory, `DataPyn-Tauri-${version}-darwin-aarch64.dmg`)], { env });
@@ -53,6 +63,7 @@ export function smokeInstalled({ directory, version, env = process.env, platform
       execute("ditto", [join(mount, "DataPyn Tauri.app"), application], { env });
       execute("codesign", ["--verify", "--deep", "--strict", application], { env });
       frozenSmokes(join(application, "Contents/MacOS/datapyn-runtime"), execute, env);
+      commandSmoke([join(application, "Contents/MacOS/datapyn")], execute, env);
     }
     console.log(`Installed-package acceptance passed for ${platform}; no graphical window was opened.`);
   } finally {

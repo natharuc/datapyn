@@ -68,6 +68,8 @@ def main() -> int:
             for script in ("smoke_runtime.py", "smoke_parity.py", "smoke_persistence.py", "smoke_distribution.py"):
                 subprocess.run([sys.executable, str(ROOT / "scripts/tauri" / script), "--executable", str(built)],
                                cwd=ROOT, env=smoke_env, check=True)
+            subprocess.run([sys.executable, str(ROOT / "scripts/tauri/smoke_command.py"), "--executable", str(built), "--", "--cli"],
+                           cwd=ROOT, env=smoke_env, check=True)
     if windows:  # The installer and the ZIP take the folder from here.
         print(f"Runtime: {built.parent}")
         return 0
