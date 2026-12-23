@@ -1,13 +1,44 @@
-@font-face{font-family:Ubuntu;src:url("./assets/Ubuntu-Regular.ttf") format("truetype");font-display:swap;font-weight:400}
-@font-face{font-family:Ubuntu;src:url("./assets/Ubuntu-Medium.ttf") format("truetype");font-display:swap;font-weight:500}
-:root{font-family:Ubuntu,sans-serif;color:#dedfe3;background:#202226;color-scheme:dark;font-synthesis:none}
-*{box-sizing:border-box}body{margin:0;overflow:hidden}button{font:inherit}button:focus-visible{outline:2px solid #9eb5ca;outline-offset:3px}button:disabled{opacity:.5;cursor:wait}
-.splash{width:100vw;height:100vh;min-height:360px;padding:24px 30px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #41454c;background:#202226;user-select:none}
-.splash-top{height:24px;display:flex;justify-content:space-between;align-items:center}.edition{font-size:11px;color:#a2a6ad}
-.close{padding:3px;width:25px;height:25px;display:grid;place-items:center;border:0;border-radius:3px;background:transparent;color:#a2a6ad;cursor:pointer}.close:hover{background:#34383e;color:#fff}.close svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
-.identity{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}.logo-frame{width:90px;height:90px;display:grid;place-items:center}.wordmark{font-size:34px;line-height:1.2;font-weight:500}
-.startup{flex:none;border-top:1px solid #3b3e44;padding-top:16px}.status-line{display:flex;align-items:center;gap:9px;min-height:20px}.status-line p{margin:0;flex:1;font-size:12px;line-height:1.5}.status-indicator{flex:none;width:5px;height:5px;border-radius:50%;background:#a2a6ad}.version{font-size:10px;color:#a2a6ad;white-space:nowrap}
-.progress{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:12px;height:3px}.progress span{background:#34383e}.progress span.complete{background:#7d99b1}.progress span.current{background:#b4c5d4;animation:progress 1.5s ease-in-out infinite}
-.startup-meta{margin-top:8px;color:#a2a6ad;font-size:11px;line-height:1.5}.startup-meta:has(:empty){display:none}.error-actions{display:flex;align-items:center;gap:10px;margin-top:14px}.error-actions[hidden]{display:none}.retry,.quit{border:1px solid #555c65;background:#30353c;color:inherit;font-size:12px;padding:7px 12px;border-radius:3px;cursor:pointer}.retry span{display:none}.retry:hover,.quit:hover{background:#3b424b}
-.splash[data-phase="error"] .identity{gap:6px}.splash[data-phase="error"] .logo-frame img{width:64px;height:64px}.splash[data-phase="error"] .wordmark{font-size:28px}.splash[data-phase="error"] .status-indicator{background:#c5a17e}.splash[data-phase="error"] .status-line{align-items:flex-start}.splash[data-phase="error"] .status-line p{max-height:80px;overflow:auto;user-select:text;overflow-wrap:anywhere;color:#dbc2a8}.splash[data-phase="error"] .status-indicator{margin-top:6px}.splash[data-phase="error"] .progress{display:none}
-@keyframes progress{50%{opacity:.45}}@media(prefers-reduced-motion:reduce){.progress span.current{animation:none}}
+/* The startup window wears the brand: same blue, amber and bold type as the site. */
+@font-face{font-family:Ubuntu;src:url("./assets/Ubuntu-Regular.ttf") format("truetype");font-display:block;font-weight:400}
+@font-face{font-family:Ubuntu;src:url("./assets/Ubuntu-Medium.ttf") format("truetype");font-display:block;font-weight:500}
+@font-face{font-family:Ubuntu;src:url("./assets/Ubuntu-Bold.ttf") format("truetype");font-display:block;font-weight:700}
+:root{--blue:#3369ff;--deep:#2a5be8;--amber:#ffc53d;--ink:#15181e;font:400 15px/1.5 Ubuntu,sans-serif;color:#fff;background:var(--blue);color-scheme:dark;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden}
+h1,p{margin:0}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+button:disabled{opacity:.6;cursor:wait}
+.splash{position:relative;width:100vw;height:100vh;min-height:360px;padding:40px 32px 48px 40px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;background:var(--blue);user-select:none;cursor:default}
+.splash>*{position:relative}
+
+/* The symbol runs off the corner. Its eye blinks while the application starts:
+   the lid is a patch in the window color over the eye, at its place in the logo. */
+.splash>.symbol{position:absolute;top:-70px;right:-96px;width:500px;aspect-ratio:822/816;pointer-events:none}
+.shape{width:100%;height:100%;background:var(--deep);-webkit-mask:url("./assets/datapyn-logo.svg") center/contain no-repeat;mask:url("./assets/datapyn-logo.svg") center/contain no-repeat}
+.eyelid{position:absolute;left:55.1%;top:60.9%;width:5.8%;height:5.8%;background:var(--blue);transform:scaleY(0);transform-origin:top;animation:blink 3.8s 1.4s infinite}
+@keyframes blink{0%,95%,100%{transform:scaleY(0)}97%,98%{transform:scaleY(1)}}
+
+.splash>.close{position:absolute;top:16px;right:16px;width:32px;height:32px;padding:6px;border:0;border-radius:4px;background:none;color:#fff}
+.close:hover{background:#1f49c4}
+.close svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+h1{margin:0 0 26px -4px;font-size:84px;line-height:1;font-weight:700;letter-spacing:-3.6px}
+footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:24px}
+#status{font-size:17px;line-height:1.4}
+.version{grid-area:1/2;font-size:14px;line-height:1.7}
+.splash>.progress{position:absolute;inset:auto 0 0;height:6px}
+.progress span{display:block;width:calc(var(--step,0)*25%);height:100%;background:var(--amber);transition:width .35s ease-out}
+
+/* An error grows upwards from the same corner, with the details selectable. */
+.splash[data-phase=error] :is(.eyelid,.progress){display:none}
+.splash[data-phase=error] h1{margin:0 0 16px -2px;font-size:52px;letter-spacing:-2px}
+.splash[data-phase=error] #status{grid-column:1/-1;max-height:120px;overflow:auto;user-select:text;overflow-wrap:anywhere;cursor:text;scrollbar-color:#fff transparent}
+.splash[data-phase=error] .version{grid-area:auto/2}
+.error-actions{display:flex;gap:10px;margin-top:20px}
+.error-actions[hidden]{display:none}
+.error-actions button{padding:9px 16px;border:1px solid #fff;border-radius:4px;font-weight:500}
+.retry{background:#fff;color:var(--ink)}
+.retry:hover:not(:disabled){background:#e6edff}
+.quit{background:none;color:#fff}
+.quit:hover{background:#1f49c4}
+@media(prefers-reduced-motion:reduce){.eyelid{animation:none}.progress span{transition:none}}

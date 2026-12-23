@@ -64,9 +64,9 @@ describe("startup language",()=>{
   it("has English for the messages of the interface, the shell and the page",()=>{
     const shell=[...read("../src-tauri/src/lib.rs").matchAll(/(?:message: |message = |format!\()"([^"]*(?:…|: \{error\}))"/g)].map(([,text])=>text.replace("{error}","os error 5"));
     const page=[...read("../splash.html").replace(/<(script|svg)[\s\S]*?<\/\1>/g,"").matchAll(/(?:title|aria-label|alt)="([^"]+)"|>\s*([^<>\s][^<>]*?)\s*</g)].map(([,attribute,text])=>attribute ?? text);
-    expect(shell.length).toBeGreaterThan(3);expect(page.length).toBeGreaterThan(12);
+    expect(shell.length).toBeGreaterThan(3);expect(page.length).toBeGreaterThan(7);
     const unchanged=[...new Set([INITIAL_STARTUP.message,...Object.values(STARTUP_MESSAGES),...shell,...page].filter(text=>startupText(text,"en-US") === text))];
-    expect(unchanged).toEqual(["DataPyn","DESKTOP","Interface","Editor","↗"]);
+    expect(unchanged).toEqual(["DataPyn"]);
   });
 
   it("keeps technical details, unknown messages and the Portuguese text",()=>{
