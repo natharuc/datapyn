@@ -71,6 +71,7 @@ describe("Messages that arrive ready-made",()=>{
     const shown={
       "Connect this session to a database first":"Conecte esta sessão a um banco de dados primeiro.",
       "Connection established":"Conexão estabelecida.",
+      "Authentication is verified when opening the ACP conversation":"A autenticação é conferida ao abrir a conversa com o agente.",
       "Unknown variable: Rows":"Variável não encontrada: Rows",
       "Variable vendas already exists; choose another name or enable replacement":"A variável vendas já existe; escolha outro nome ou permita a substituição.",
       "Dados inválidos: No columns to parse from file":"Dados inválidos: Nenhuma coluna encontrada no arquivo.",
@@ -78,7 +79,7 @@ describe("Messages that arrive ready-made",()=>{
       "Unable to start Python runtime: Python runtime stopped. Run the desktop development setup.":"Não foi possível iniciar o runtime Python: O runtime Python parou. Execute a preparação do ambiente de desenvolvimento.",
     };
     for(const [message,portuguese] of Object.entries(shown))expect(translate(message,{},"pt-BR")).toBe(portuguese);
-    expect(Object.keys(shown).map(english)).toEqual(["Connect this session to a database first","Connection established","Unknown variable: Rows","Variable vendas already exists; choose another name or enable replacement",
+    expect(Object.keys(shown).map(english)).toEqual(["Connect this session to a database first","Connection established","Authentication is verified when opening the ACP conversation","Unknown variable: Rows","Variable vendas already exists; choose another name or enable replacement",
       "Invalid data: No columns to parse from file","ValueError: Invalid package version","Unable to start Python runtime: Python runtime stopped. Run the desktop development setup."]);
   });
   it("leaves unknown messages alone",()=>{

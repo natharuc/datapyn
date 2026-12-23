@@ -324,6 +324,7 @@
   "Pynia is already working on this tab": "A Pynia já está trabalhando nesta aba.",
   "Choose an installed ACP agent first": "Escolha um agente ACP instalado primeiro.",
   "Choose an ACP agent first": "Escolha um agente ACP primeiro.",
+  "Authentication is verified when opening the ACP conversation": "A autenticação é conferida ao abrir a conversa com o agente.",
   "{agent} is unavailable. {instructions}": "{agent} não está disponível. {instructions}",
   "Unknown ACP agent": "Agente ACP desconhecido.",
   "The selected ACP agent is already being installed": "O agente ACP escolhido já está sendo instalado.",
