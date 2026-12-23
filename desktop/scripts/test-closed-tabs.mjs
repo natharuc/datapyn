@@ -20,13 +20,23 @@ try{
   const editorReady=()=>page.waitForFunction(()=>window.__CLOSED_TABS_TEST__.editor()?.code===window.__CLOSED_TABS_TEST__.current()?.blocks.find(block=>block.id===window.__CLOSED_TABS_TEST__.current()?.focusedBlockId)?.code);
   const focusEditor=()=>page.locator('.dock-editor .monaco-editor textarea').first().focus();
   const titles=async()=> (await state()).sessions.map(session=>session.title);
+  await page.addInitScript(()=>localStorage.setItem("datapyn.desktop.recent-files.v1",JSON.stringify(["C:\\data\\clients\\sales.dpw","/data/clients/stock.dpw"])));
   for(const locale of ["pt-BR","en-US"]){
     await page.goto(`${address}?locale=${locale}`);await page.waitForFunction(()=>window.__CLOSED_TABS_TEST__?.snapshot().runtimeStatus==="ready");
     await page.locator(".new-session:not([disabled])").waitFor();await editorReady();
-    const labels=await page.evaluate(()=>Object.fromEntries(["Mais","Opções da aba","Reabrir aba fechada","Salvar alterações?","Voltar","Descartar","Fechar todas","Fechar análises","Descartar e fechar","Atalhos","Configurações","Atualizar schema","Atalho","Fechar","Reabrir aba fechada"].map(text=>[text,window.__CLOSED_TABS_TEST__.translate(text)])));
+    const labels=await page.evaluate(()=>Object.fromEntries(["Mais","Recentes","Opções da aba","Reabrir aba fechada","Salvar alterações?","Voltar","Descartar","Fechar todas","Fechar análises","Descartar e fechar","Atalhos","Configurações","Atualizar schema","Atalho","Fechar","Reabrir aba fechada"].map(text=>[text,window.__CLOSED_TABS_TEST__.translate(text)])));
     await page.getByRole("button",{name:labels.Mais,exact:true}).click();
     assert.equal(await page.getByRole("menuitem",{name:labels["Reabrir aba fechada"],exact:true}).isDisabled(),true);
     await page.keyboard.press("Escape");
+    // A menu button closes its own menu with Escape, an outside press or a second press.
+    const more=page.getByRole("button",{name:labels.Mais,exact:true}),menu=page.getByRole("menu"),closed=()=>menu.waitFor({state:"detached",timeout:2000});
+    await closed();await more.click();await menu.waitFor();await more.click();await closed();assert.equal(await more.getAttribute("aria-expanded"),"false");
+    await more.click();await menu.waitFor();await page.mouse.click(720,20);await closed();
+    // Recent files put the name first, whatever the path separator, and close with Escape.
+    await more.click();await page.getByRole("menuitem",{name:labels.Recentes,exact:true}).click();
+    const recent=page.getByRole("dialog",{name:labels.Recentes,exact:true});await recent.waitFor();
+    assert.deepEqual(await recent.locator(".recent-file").evaluateAll(files=>files.map(file=>[...file.children].map(line=>line.textContent))),[["sales.dpw","C:\\data\\clients"],["stock.dpw","/data/clients"]]);
+    await page.keyboard.press("Escape");await recent.waitFor({state:"detached",timeout:2000});
     await focusEditor();await page.keyboard.press("Control+Shift+t");await count(0);assert.equal((await state()).sessions.length,1);
     const code=Array.from({length:220},(_,index)=>`SELECT ${index+1};`).join("\n");
     const originalId=await page.evaluate(code=>window.__CLOSED_TABS_TEST__.seed("Recovered analysis",code,true),code);await editorReady();
@@ -73,7 +83,7 @@ try{
     await page.getByRole("button",{name:"Fechar Second analysis",exact:true}).click();await count(1);
     assert.deepEqual(await page.evaluate(()=>window.__CLOSED_TABS_TEST__.failures),[]);
     await page.reload();await page.waitForFunction(()=>window.__CLOSED_TABS_TEST__?.snapshot().runtimeStatus==="ready");await page.locator(".new-session:not([disabled])").waitFor();await count(0);
-    console.log(`PASS ${locale}: real App/Monaco shortcut, cancel/discard, selection/scroll/focus, X/menu, bulk LIFO, legacy shortcut migration and app-lifetime history`);
+    console.log(`PASS ${locale}: real App/Monaco shortcut, menu buttons, recent files, cancel/discard, selection/scroll/focus, X/menu, bulk LIFO, legacy shortcut migration and app-lifetime history`);
   }
   assert.deepEqual(errors,[]);
 }finally{await browser?.close();await server.close();}
