@@ -36,6 +36,8 @@ describe("Live interface locale",()=>{
     expect(["Saída Pynia","Erro","Executando…","Catálogo","grupo"].map(source=>translate(source,{},"en-US"))).toEqual(["Pynia Output","Error","Running…","Catalog","group"]);
     // English that arrives from the runtime becomes the label, not a file name or a chart option.
     expect(["Text","Chart","Lines"].map(source=>translate(source,{},"pt-BR"))).toEqual(["Texto","Gráfico","Linhas"]);
+    const folders=["Tables","Views","Procedures","Functions"];
+    expect(folders.map(source=>translate(source,{},"pt-BR"))).toEqual(["Tabelas","Views","Procedures","Funções"]);expect(folders.map(source=>translate(source,{},"en-US"))).toEqual(folders);
   });
   it("uses the singular only for one and formats the count in the interface language",()=>{
     const columns=(count:number)=>translateCount(count,"{count} coluna","{count} colunas");
