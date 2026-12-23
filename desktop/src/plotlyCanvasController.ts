@@ -39,23 +39,28 @@ const errorObject = (value: unknown) => value instanceof Error ? value : new Err
 const compactHeight = 260;
 const maximumImagePixels = 40_000_000;
 
-function compactStyles(layout: Partial<Layout>): Record<string, unknown> {
+/** A short dock keeps the data tall: the axes reserve only what their labels need, and the X name waits for the full layout. */
+function compactStyles({ data, layout = {} }: ChartFigure, width: number): Record<string, unknown> {
+  const pie = data.some(trace => trace.type === "pie"), textWidth = (text: unknown, size: number) => String(text ?? "").length * size * .55;
+  const header = data.reduce((total, trace) => total + 40 + textWidth((trace as { name?: string }).name, layout.font?.size ?? 12), textWidth(layout.title?.text, layout.title?.font?.size ?? 16));
   return {
     "margin.t": Math.min(layout.margin?.t ?? 30, 30),
-    "margin.b": Math.min(layout.margin?.b ?? 32, 32),
-    "margin.autoexpand": false,
-    "legend.x": 1, "legend.xanchor": "right", "legend.y": 1, "legend.yanchor": "top",
+    "margin.b": Math.min(layout.margin?.b ?? 8, 8),
+    "xaxis.title.text": null,
+    // Names go beside the title while they fit, and a pie leaves room at its side. Other legends float over the plot.
+    "legend.x": 1, "legend.xanchor": "right", "legend.y": 1, "legend.yanchor": !pie && header <= width - 100 ? "bottom" : "top",
+    ...(pie ? { "legend.orientation": "v" } : {}),
   };
 }
 
-function sizedLayout(original: Partial<Layout>, size: { width: number; height: number }): Partial<Layout> {
-  const layout = structuredClone(original);
+function sizedLayout(figure: ChartFigure, size: { width: number; height: number }): Partial<Layout> {
+  const layout = structuredClone(figure.layout ?? {}) as Record<string, unknown>;
   if (size.height < compactHeight) {
-    const styles = compactStyles(layout);
-    // Plotly supports autoexpand, though the bundled @types Margin omits it.
-    const margin = { ...layout.margin, t: styles["margin.t"] as number, b: styles["margin.b"] as number, autoexpand: false };
-    layout.margin = margin;
-    layout.legend = { ...layout.legend, x: 1, xanchor: "right", y: 1, yanchor: "top" };
+    for (const [key, value] of Object.entries(compactStyles(figure, size.width))) {
+      const path = key.split("."), field = path.pop()!;
+      const section = path.reduce((fields, name) => (fields[name] ??= {}) as Record<string, unknown>, layout);
+      if (value === null) delete section[field]; else section[field] = value;
+    }
   }
   return { ...layout, ...size, autosize: false };
 }
@@ -144,7 +149,7 @@ export class PlotlyCanvasController {
       if (size.width * size.height * scale * scale > maximumImagePixels) throw new Error("A escala da imagem excede o limite de exportação.");
       // toImage's object API creates an independent exported plot. Keep the
       // original figure's full-size styles rather than the small dock's layout.
-      const layout = sizedLayout(figure.layout ?? {}, size);
+      const layout = sizedLayout(figure, size);
       applyViewport(layout, axisViewport((graph.node as unknown as PlotlyHTMLElement).layout));
       return renderer.toImage({ data: structuredClone(figure.data), layout, config: { ...structuredClone(figure.config ?? {}), responsive: false } }, {
         format, ...size, scale,
@@ -300,7 +305,7 @@ export class PlotlyCanvasController {
             this.resizePending = false; this.rejectCommands(unavailable()); return;
           }
           try {
-            const layout = sizedLayout(figure.layout ?? {}, size);
+            const layout = sizedLayout(figure, size);
             const restoredViewport = !graph.ready && !graph.figure && this.viewport && Object.is(this.viewport.revision, figure.uirevision) ? this.viewport : undefined;
             if (restoredViewport) {
               applyViewport(layout, restoredViewport.axes);
@@ -346,16 +351,12 @@ export class PlotlyCanvasController {
             try {
               const compact = size.height < compactHeight;
               const update: Record<string, unknown> = { ...size, autosize: false };
-              if (compact !== graph.compact) {
-                const original = graph.figure?.layout ?? {};
-                if (compact) Object.assign(update, compactStyles(original));
-                else {
-                  // Null restores Plotly defaults when the original snapshot did
-                  // not specify a field. Dotted updates leave all axes untouched.
-                  for (const key of Object.keys(compactStyles(original))) {
-                    const [section, field] = key.split(".");
-                    update[key] = (original[section as keyof Layout] as Record<string, unknown> | undefined)?.[field] ?? null;
-                  }
+              if (compact || graph.compact) {
+                const original = graph.figure!, styles = compactStyles(original, size.width);
+                // Null restores Plotly defaults when the original snapshot did
+                // not specify a field. Dotted updates leave every axis range untouched.
+                for (const [key, value] of Object.entries(styles)) {
+                  update[key] = compact ? value : key.split(".").reduce<unknown>((section, field) => (section as Record<string, unknown> | undefined)?.[field], original.layout) ?? null;
                 }
               }
               await this.renderer.relayout(graph.node, update as Partial<Layout>);

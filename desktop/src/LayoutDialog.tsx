@@ -1,12 +1,12 @@
 import {useState} from "react";
-import {ExternalLink,Layers3,LoaderCircle,RotateCcw,Save} from "lucide-react";
+import {ExternalLink,Layers3,LoaderCircle,RotateCcw,Save,Scaling} from "lucide-react";
 import {Modal} from "./PanelControls";
 import {useTranslation} from "./i18n";
 import {errorText} from "./runtime";
 import {PANEL_IDS,type DockDirection,type DockingControls,type PanelId} from "./dockingLayout";
 import "./layoutDialog.css";
 
-const titles:Record<PanelId,string>={editor:"Análise",connections:"Conexões",explorer:"Explorador de Objetos",results:"Resultados",summary:"Resumo",output:"Saída",pyniaOutput:"Saída Pynia",variables:"Variáveis",pynia:"Pynia"};
+const titles:Record<PanelId,string>={editor:"Análise",connections:"Conexões",explorer:"Explorador",results:"Resultados",summary:"Resumo",output:"Saída",pyniaOutput:"Saída Pynia",variables:"Variáveis",pynia:"Pynia"};
 const descriptions:Record<PanelId,string>={editor:"Blocos SQL e Python",connections:"Conexões e grupos",explorer:"Bancos, tabelas e colunas",results:"Tabelas e gráficos",summary:"Estatísticas dos dados",output:"Mensagens da execução",pyniaOutput:"Atividade e ferramentas do agente",variables:"Namespace da análise",pynia:"Chat com o agente"};
 interface Props {controls:DockingControls;visiblePanels:readonly PanelId[];restoreShortcut:string;resetShortcut:string;onRestore:()=>void;onReset:()=>void;onSave:()=>Promise<void>;canSave:boolean;onClose:()=>void;onMessage?:(message:string)=>void}
 export function LayoutDialog({controls,visiblePanels,restoreShortcut,resetShortcut,onRestore,onReset,onSave,canSave,onClose,onMessage}:Props){
@@ -24,7 +24,7 @@ export function LayoutDialog({controls,visiblePanels,restoreShortcut,resetShortc
     </div>;})}</div>
     <div className="layout-restore"><button disabled={busy} onClick={()=>action(controls.dockAll)}><Layers3 size={14}/>{t("Acoplar todas as janelas")}</button>
       <button disabled={busy} onClick={()=>action(onRestore)}><RotateCcw size={14}/>{t("Restaurar disposição padrão")}<kbd>{restoreShortcut}</kbd></button>
-      <button disabled={busy} onClick={()=>action(onReset)}>{t("Redefinir layout e tamanhos")}<kbd>{resetShortcut}</kbd></button></div>
+      <button disabled={busy} onClick={()=>action(onReset)}><Scaling size={14}/>{t("Redefinir layout e tamanhos")}<kbd>{resetShortcut}</kbd></button></div>
     <p className="layout-save-note">{t("A disposição é salva automaticamente neste workspace.")}</p>
     {error && <p className="layout-error" role="alert">{t(error)}</p>}
     <footer className="modal-footer"><button disabled={busy} onClick={onClose}>{t("Fechar")}</button><button className="primary-button" disabled={busy || !canSave} onClick={()=>void save()}>{busy ? <LoaderCircle size={14} className="spin"/> : <Save size={14}/>} {t("Salvar layout agora")}</button></footer>

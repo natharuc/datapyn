@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { AreaChart, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, BarChart3, Copy, Download, LineChart, LoaderCircle, Maximize2, PieChart, RefreshCw, ScatterChart, Settings2, X } from "lucide-react";
+import { AreaChart, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, BarChart3, ChevronDown, Copy, Download, LineChart, LoaderCircle, Maximize2, PieChart, RefreshCw, ScatterChart, Settings2, X } from "lucide-react";
 import type { Data, Layout } from "plotly.js";
 import { featureTranslate as t } from "./featureTranslations";
 import { translateCount, useLocale } from "./i18n";
@@ -10,6 +10,7 @@ import { ChartCanvas, type ChartCanvasHandle } from "./ChartCanvas";
 import {useOwnerDocumentRevision} from "./useOwnerDocument";
 import { chartConfigError, chartInteractionRevision, chartPreparationKey, chartSourceView, chartThemeConfig, ChartPreviewQueue, normalizeChartConfig } from "./chartModel";
 import "./dataActions.css";
+import { MenuButton } from "./MenuButton";
 import "./chartPanel.css";
 
 export interface ChartPanelProps {
@@ -117,7 +118,7 @@ export function ChartPanel({ sessionId, result, view, initialConfig, title, onCo
         <button disabled={!chart || painting || exporting} onClick={() => void canvas.current?.resetView().catch(e => setError(errorText(e)))} title={t("Restaurar zoom")} aria-label={t("Restaurar zoom")}><Maximize2 size={14}/></button>
         {onDuplicate && <button onClick={onDuplicate} disabled={exporting} title={t("Duplicar gráfico")} aria-label={t("Duplicar gráfico")}><Copy size={14}/></button>}
         {onMove && <><button disabled={!canMoveLeft || exporting} onClick={()=>onMove(-1)} title={t("Mover gráfico à esquerda")} aria-label={t("Mover gráfico à esquerda")}><ArrowLeft size={14}/></button><button disabled={!canMoveRight || exporting} onClick={()=>onMove(1)} title={t("Mover gráfico à direita")} aria-label={t("Mover gráfico à direita")}><ArrowRight size={14}/></button></>}
-        <details className="chart-export-menu"><summary aria-label={t("Exportar gráfico")}><Download size={14}/>{t("Exportar")}</summary><div>{(["png", "jpg", "html", "json"] as const).map(format => <button key={format} disabled={!chart || stale || busy || painting || exporting || disabled} onClick={() => void exportChart(format)}>{format.toUpperCase()}</button>)}</div></details>
+        <MenuButton title={t("Exportar gráfico")} label={t("Exportar gráfico")} disabled={!chart || stale || busy || painting || exporting || disabled} items={(["png", "jpg", "html", "json"] as const).map(format => ({ label: format.toUpperCase(), onSelect: () => void exportChart(format) }))}>{exporting ? <LoaderCircle size={14} className="spin"/> : <Download size={14}/>}{t("Exportar")}<ChevronDown size={12}/></MenuButton>
       </div>
     </header>
     <aside className="chart-settings" aria-label={t("Configuração do gráfico")} hidden={!settingsOpen}>

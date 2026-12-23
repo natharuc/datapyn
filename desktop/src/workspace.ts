@@ -499,7 +499,12 @@ export class WorkspaceController {
   }
   message(message: string) { this.setState({ ...this.state, message }); }
   session(id = this.state.activeId) { return this.state.sessions.find((session) => session.id === id); }
-  activate(id: string) { if (this.session(id)) this.setState({ ...this.state, activeId: id }); }
+  activate(id: string) {
+    if (!this.session(id)) return;
+    // The last notice belongs to the tab the user is leaving; a runtime failure belongs to all of them.
+    const message = id !== this.state.activeId && this.state.runtimeStatus === "ready" ? "" : this.state.message;
+    this.setState({ ...this.state, activeId: id, message });
+  }
   focusBlock(sessionId: string, blockId: string) { this.patchSession(sessionId, (session) => session.focusedBlockId === blockId ? session : { ...session, focusedBlockId: blockId }); }
   updateBlock(sessionId: string, id: string, update: Partial<Block>) {
     const scopeChanged=["connection_id","database_name","schema","container","disable_automatic_transactions"].some(key=>Object.hasOwn(update,key));

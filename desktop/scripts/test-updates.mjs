@@ -20,10 +20,15 @@ try {
   const page = await browser.newPage({ reducedMotion: "reduce" }), errors = [];
   page.on("pageerror", error => errors.push(error.message));
   const address = `http://127.0.0.1:${server.httpServer.address().port}${route}`;
+  // A new version is only announced; the download starts when the user asks for it.
+  const startDownload = async () => {
+    await page.getByRole("button", { name: "Baixar atualização", exact: true }).click();
+    await page.waitForFunction(() => window.__UPDATES_TEST__?.state.phase === "downloading");
+  };
   for (const theme of ["light", "dark"]) for (const width of [960, 1440]) {
     await page.setViewportSize({ width, height: 800 }); await page.goto(address);
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-    await page.waitForFunction(() => window.__UPDATES_TEST__?.state.phase === "downloading");
+    await startDownload();
     await page.getByRole("button", { name: "Fechar", exact: true }).last().click();
     await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
     assert.equal(await page.evaluate(() => window.__UPDATES_TEST__.state.phase), "downloading");
@@ -47,7 +52,7 @@ try {
     assert.deepEqual(await page.evaluate(() => window.__UPDATES_TEST__.calls), ["check", "download", "save", "install"]);
     passed++;
   }
-  await page.goto(address); await page.waitForFunction(() => window.__UPDATES_TEST__?.state.phase === "downloading");
+  await page.goto(address); await startDownload();
   await page.evaluate(() => window.__UPDATES_TEST__.failDownload());
   await page.getByRole("alert").filter({ hasText: "Assinatura inválida" }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Salvar e instalar", exact: true }).count(), 0);

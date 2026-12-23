@@ -36,13 +36,14 @@ import { bindEditorFontZoom, editorFontOptions } from "./editorFont";
 monaco.editor.defineTheme("datapyn", {
   base: "vs-dark", inherit: true,
   rules: [{ token: "keyword", foreground: "8eaeff" }, { token: "string", foreground: "80c9a0" },
+    { token: "string.sql", foreground: "80c9a0" }, { token: "predefined.sql", foreground: "c9b0ee" }, { token: "operator.sql", foreground: "a7abb3" },
     { token: "number", foreground: "e7b775" }, { token: "comment", foreground: "657791" }],
   colors: { "editor.background": "#1e2024", "editor.foreground": "#d8dce3", "editorLineNumber.foreground": "#7a808b",
     "editorLineNumber.activeForeground": "#b5bdc8", "editor.lineHighlightBackground": "#282c33", "editor.selectionBackground": "#3b5067",
     "editorCursor.foreground": "#b8c9da", "editorIndentGuide.background1": "#343840", "editorWidget.background": "#252930" },
 });
 
-monaco.editor.defineTheme("datapyn-light",{base:"vs",inherit:true,rules:[{token:"keyword",foreground:"2854c5"},{token:"string",foreground:"187442"},{token:"number",foreground:"a65508"},{token:"comment",foreground:"778497"}],colors:{"editor.background":"#ffffff","editor.foreground":"#243047","editorLineNumber.foreground":"#a6b0c0","editorLineNumber.activeForeground":"#53647e","editor.lineHighlightBackground":"#f6f8fc","editor.selectionBackground":"#d7e4ff","editorCursor.foreground":"#3369ff","editorIndentGuide.background1":"#e8edf5","editorWidget.background":"#f4f7fc"}});
+monaco.editor.defineTheme("datapyn-light",{base:"vs",inherit:true,rules:[{token:"keyword",foreground:"2854c5"},{token:"string",foreground:"187442"},{token:"string.sql",foreground:"187442"},{token:"predefined.sql",foreground:"7a3fb0"},{token:"operator.sql",foreground:"536174"},{token:"number",foreground:"a65508"},{token:"comment",foreground:"778497"}],colors:{"editor.background":"#ffffff","editor.foreground":"#243047","editorLineNumber.foreground":"#a6b0c0","editorLineNumber.activeForeground":"#53647e","editor.lineHighlightBackground":"#f6f8fc","editor.selectionBackground":"#d7e4ff","editorCursor.foreground":"#3369ff","editorIndentGuide.background1":"#e8edf5","editorWidget.background":"#f4f7fc"}});
 let activeTheme="datapyn";
 function applyTheme(preferences?:EditorPreferences,view:Window=window){const name=preferences?.theme==="light"||(preferences?.theme==="system"&&view.matchMedia("(prefers-color-scheme: light)").matches)?"datapyn-light":"datapyn";if(name!==activeTheme){monaco.editor.setTheme(name);activeTheme=name;}}
 
@@ -145,8 +146,13 @@ export const MonacoBlock = memo(function MonacoBlock({ id, code, language, heigh
     const overflowHost = host.ownerDocument.createElement("div");
     overflowHost.className = "datapyn-monaco-overflow monaco-editor";
     host.ownerDocument.body.appendChild(overflowHost);
+    // React keeps the outer element when its panel changes windows, but Monaco rejects elements
+    // created by a window that is gone. Every editor mounts on an element of the current document.
+    const mount = host.ownerDocument.createElement("div");
+    mount.style.cssText = "width:100%;height:100%";
+    host.appendChild(mount);
     let editor: monaco.editor.IStandaloneCodeEditor;
-    try { editor = monaco.editor.create(host, {
+    try { editor = monaco.editor.create(mount, {
       model: record.model, theme: activeTheme, fontFamily: "'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace", ...editorFontOptions(preferences?.fontSize),
       minimap: { enabled: false }, automaticLayout: true,
       scrollBeyondLastLine: false, overviewRulerLanes: 0, hideCursorInOverviewRuler: true,
@@ -157,7 +163,7 @@ export const MonacoBlock = memo(function MonacoBlock({ id, code, language, heigh
       mouseWheelZoom:false, wordBasedSuggestions:"off", quickSuggestions:{other:true,comments:false,strings:false},quickSuggestionsDelay:35,
       suggestOnTriggerCharacters:true,suggest: { insertMode: "replace",matchOnWordStartOnly:false,showIcons:true },
       fixedOverflowWidgets: true, overflowWidgetsDomNode: overflowHost,
-    }); } catch (error) { overflowHost.remove(); throw error; }
+    }); } catch (error) { overflowHost.remove(); mount.remove(); throw error; }
     const editorNode = editor.getDomNode();
     const syncOverflowTheme = () => { overflowHost.className = `datapyn-monaco-overflow ${editorNode?.className ?? "monaco-editor"}`; };
     syncOverflowTheme();
@@ -206,7 +212,7 @@ export const MonacoBlock = memo(function MonacoBlock({ id, code, language, heigh
     // Hidden desktop webviews may suspend animation frames. The microtask
     // follows creation, restored cursor state and the preference effects.
     queueMicrotask(()=>{if(record.editor === editor)callbacks.current.onReady?.(id);});
-    return () => { overflowTheme.disconnect();clearTimeout(viewTimer);selectionView.dispose();scrollView.dispose();captureEditorViewState(id);changed.dispose(); focused.dispose(); blurred.dispose();completionKeys.dispose();manualSuggestAction.dispose();cursor.dispose();removeFontZoom();fontActions.forEach(action => action.dispose()); completionGates.get(id)?.cancel();inlineGates.get(id)?.cancel(); record.viewState = editor.saveViewState(); record.editor = undefined; record.container = undefined; try { editor.dispose(); } finally { overflowHost.remove(); } };
+    return () => { overflowTheme.disconnect();clearTimeout(viewTimer);selectionView.dispose();scrollView.dispose();captureEditorViewState(id);changed.dispose(); focused.dispose(); blurred.dispose();completionKeys.dispose();manualSuggestAction.dispose();cursor.dispose();removeFontZoom();fontActions.forEach(action => action.dispose()); completionGates.get(id)?.cancel();inlineGates.get(id)?.cancel(); record.viewState = editor.saveViewState(); record.editor = undefined; record.container = undefined; try { editor.dispose(); } finally { overflowHost.remove(); mount.remove(); } };
     // Creating a new widget for a changed code prop discards undo history.
     // The separate effect below synchronizes external edits into the stable model.
     // eslint-disable-next-line react-hooks/exhaustive-deps

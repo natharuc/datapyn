@@ -665,7 +665,6 @@
   "Análise importada": "Imported analysis",
   "Atualizações": "Updates",
   "Saída": "Output",
-  "Explorador de Objetos": "Object Explorer",
   "Saída Pynia": "Pynia Output",
   "Workspaces": "Workspaces",
   "Sair": "Exit",
@@ -845,5 +844,11 @@
   "usuário@REALM": "user@REALM",
   "Idioma": "Language",
   "Executando": "Running",
-  "Cancelando": "Cancelling"
+  "Cancelando": "Cancelling",
+  "Explorador": "Explorer",
+  "Excluir gráfico": "Delete chart",
+  "Execute um bloco para ver as linhas aqui.": "Run a block to see its rows here.",
+  "Textos impressos pelo Python e erros aparecem aqui.": "Text printed by Python and errors appear here.",
+  "Nenhum arquivo recente.": "No recent files.",
+  "Opções da aba": "Tab options"
 }

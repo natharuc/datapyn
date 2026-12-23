@@ -4,7 +4,7 @@ import { featureTranslate as featureText } from "./featureTranslations";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import DataEditor, { CompactSelection, GridCellKind, type DataEditorProps, type DataEditorRef, type GridCell, type GridColumn, type GridSelection, type Item, type Rectangle } from "@glideapps/glide-data-grid";
 import "@glideapps/glide-data-grid/dist/index.css";
-import { Copy, Filter, ArrowDownAZ, LoaderCircle, Settings2, X } from "lucide-react";
+import { ChevronDown, Copy, Filter, ArrowDownAZ, LoaderCircle, Settings2, X } from "lucide-react";
 import { errorText, type Column, type ColumnValues, type Primitive, type ResultRef, type RuntimeTransport } from "./runtime";
 import { selectionRectangles,selectedCellCount } from "./gridSelection";
 import type { ColumnFilter, DataView } from "./dataTypes";
@@ -22,6 +22,8 @@ import { ColumnHeaderPopup } from "./ColumnHeaderPopup";
 import { filterSummary } from "./gridColumnFilters";
 import { containsHeaderPoint, headerSortBounds } from "./gridHeaderControls";
 import { reconcileGridView } from "./gridViewColumns";
+import { GRID_COLORS } from "./gridColors";
+import { MenuButton } from "./MenuButton";
 import "./resultGrid.css";
 
 const GridCanvas = memo(DataEditor);
@@ -284,9 +286,7 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
   const selectedCount = useMemo(()=>selectedCellCount(rectangles),[rectangles]);
   const light=theme==="light"||(theme==="system"&&hostDocument?.defaultView?.matchMedia("(prefers-color-scheme: light)").matches);
 
-  const gridTheme = useMemo(() => ({ accentColor: "#3369ff", accentLight: light?"#e7edff":"#1d3158", bgCell: light?"#ffffff":"#0e1522", bgCellMedium:light?"#f8faff":"#121b2c", bgHeader:light?"#edf1f8":"#161f30",
-          bgHeaderHasFocus:light?"#dfe7f5":"#1e2c46", bgHeaderHovered:light?"#e2e9f5":"#1b2940", bgIconHeader: "#657791", textDark:light?"#243047":"#dce5f3", textMedium:light?"#52627b":"#9caec6",
-          textLight: "#657791", textHeader:light?"#384961":"#bccbdd", borderColor:light?"#d7dfea":"#243047", horizontalBorderColor:light?"#e7edf6":"#1a2538", fontFamily: `${uiFont}, sans-serif`,
+  const gridTheme = useMemo(() => ({ ...GRID_COLORS[light ? "light" : "dark"], fontFamily: `${uiFont}, sans-serif`,
           baseFontStyle: `${fontSize}px`, headerFontStyle: `500 ${fontSize}px`, markerFontStyle:`${fontSize-1}px`,editorFontSize:`${fontSize}px`,cellHorizontalPadding: 12 }), [light, fontSize, uiFont]);
   const columnsRef = useRef(columns); columnsRef.current = columns;
   const onColumnResize = useCallback<NonNullable<DataEditorProps["onColumnResize"]>>((column, width) => {
@@ -350,14 +350,18 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
       {copying && <button className="text-button" onClick={() => copyAbort.current?.abort()} title={t("Cancelar")}><X size={13}/>{t("Cancelar")}</button>}
       <button className="text-button" disabled={!columns.length} onClick={()=>openHeaderPopup(selection.current?.cell[0]??selection.columns.first()??0)} title={t("Formatar ou filtrar uma coluna; clique direito no cabeçalho")}><Settings2 size={13}/>{t("Coluna")}</button>
       <button className="text-button" disabled={copying||!ready} onClick={() => void copy("excel",true)} title={t("Copiar seleção com cabeçalhos (Ctrl+Shift+C)")}><Copy size={13} /> {t("Cabeçalhos")}</button>
-      <details className="grid-copy-menu"><summary title={t("Copiar resultados")}>{copying?<LoaderCircle className="spin" size={13}/>:<Copy size={13}/>}{t("Copiar ▾")}</summary><div>
-        <button disabled={copying||!ready} onClick={()=>void copy("excel")}>Excel · Ctrl+C</button><button disabled={copying||!ready} onClick={()=>void copy("plain")}>{t("Texto delimitado")}</button><button disabled={copying||!ready} onClick={()=>void copy("json")}>{t("JSON")}</button>{databaseCapabilities(dbType).table_export && <button disabled={copying||!ready} onClick={()=>{setSqlError("");setSqlDialog(true);}}>SQL INSERT…</button>}<button onClick={()=>setSettingsDialog(true)}>{t("Preferências de cópia…")}</button>
-      </div></details>
+      <MenuButton className="text-button" title={t("Copiar resultados")} label={t("Copiar resultados")} items={[
+        {label:"Excel · Ctrl+C",disabled:copying||!ready,onSelect:()=>void copy("excel")},
+        {label:t("Texto delimitado"),disabled:copying||!ready,onSelect:()=>void copy("plain")},
+        {label:t("JSON"),disabled:copying||!ready,onSelect:()=>void copy("json")},
+        ...(databaseCapabilities(dbType).table_export?[{label:"SQL INSERT…",disabled:copying||!ready,onSelect:()=>{setSqlError("");setSqlDialog(true);}}]:[]),
+        {label:t("Preferências de cópia…"),separator:true,onSelect:()=>setSettingsDialog(true)},
+      ]}>{copying?<LoaderCircle className="spin" size={13}/>:<Copy size={13}/>}{t("Copiar")}<ChevronDown size={12}/></MenuButton>
     </div>
     {error ? <div className="empty-results error-state"><p>{t(error)}</p><button onClick={retry}>{t("Tentar novamente")}</button></div> : <div ref={gridViewport} className="grid-canvas" onKeyDownCapture={event=>{const target=event.target as HTMLElement;if(!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=="c"||event.altKey||target.tagName==="INPUT"||target.tagName==="TEXTAREA"||target.isContentEditable)return;event.preventDefault();event.stopPropagation();void copy("excel",event.shiftKey);}}>
       {documentReady&&hostDocument&&<GridCanvas ref={editor} key={`${result.result_id}:${ownerDocumentRevision}`} ownerDocument={hostDocument} width="100%" height="100%" columns={columns} rows={Math.min(totalRows,rowLimit)} getCellContent={getCellContent}
         getCellsForSelection={getCells} gridSelection={selection} onGridSelectionChange={setSelection}
-        rowMarkers="number" rowHeight={Math.max(30,fontSize+14)} headerHeight={Math.max(34,fontSize+18)} rangeSelect="multi-rect" smoothScrollY={false} keybindings={GRID_KEYBINDINGS}
+        rowMarkers="number" rowHeight={Math.max(26,fontSize+14)} headerHeight={Math.max(32,fontSize+18)} rangeSelect="multi-rect" smoothScrollY={false} keybindings={GRID_KEYBINDINGS}
         onVisibleRegionChanged={onVisibleRegionChanged}
         onColumnResize={onColumnResize}
         onHeaderClicked={onHeaderClicked}
@@ -368,7 +372,7 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
         onDelete={NO_DELETE}
         theme={gridTheme} />}
     </div>}
-    <div className="grid-selection-status" aria-live="polite">{selectedCount?translateCount(selectedCount,"{count} célula selecionada","{count} células selecionadas"):t("Ctrl+C: copiar · Shift+clique: intervalo · Ctrl+clique: múltiplos intervalos")}{copying&&t(" · Copiando…")}</div>
+    <div className="grid-selection-status" data-idle={!selectedCount && !copying || undefined} aria-live="polite">{selectedCount?translateCount(selectedCount,"{count} célula selecionada","{count} células selecionadas"):t("Ctrl+C: copiar · Shift+clique: intervalo · Ctrl+clique: múltiplos intervalos")}{copying&&t(" · Copiando…")}</div>
     {headerPopup&&hostDocument&&resultColumns[headerPopup.index]&&<ColumnHeaderPopup key={`${result.result_id}:${headerPopup.index}:${refreshRevision}:${ownerDocumentRevision}`} ownerDocument={hostDocument} anchor={headerPopup.anchor} column={resultColumns[headerPopup.index]} filters={columnFilters} sortDirection={sort?.column===resultColumns[headerPopup.index].name?sort.direction:undefined} locale={getLocale()} loadValues={addressableColumns.has(resultColumns[headerPopup.index].name)?loadColumnValues:undefined} filterDisabledReason={addressableColumns.has(resultColumns[headerPopup.index].name)?undefined:featureText("Renomeie as colunas com nomes repetidos para filtrar ou ordenar.")} onClose={()=>setHeaderPopup(undefined)} onApply={setColumnFilters}
       onSort={direction=>setSort(direction?{column:resultColumns[headerPopup.index].name,direction}:undefined)} onFormat={()=>setColumnDialog(headerPopup.index)}
       onCopyName={()=>{const clipboard=hostDocument.defaultView?.navigator.clipboard;if(!clipboard){message.current(t("Área de transferência indisponível nesta janela."));return;}void clipboard.writeText(resultColumns[headerPopup.index].name).catch(failure=>message.current(errorText(failure)));}}/>}

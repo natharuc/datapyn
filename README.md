@@ -84,7 +84,7 @@ e paginacao executados no servidor. Cosmos NoSQL usa seu dialeto SQL nativo.
 ### Produtividade
 
 - **Workspaces** (`.dpw`) — sessoes, conexoes, blocos e estado da UI
-- **Object Explorer** — tabelas, colunas e procedures da conexao ativa
+- **Explorador** — tabelas, colunas e procedures da conexao ativa
 - **Informacoes da entidade** (`Alt+F1`) — visao geral, colunas com tipos e limites, indices, chaves e definicao SQL. Estatisticas de catalogo sao identificadas como estimativas; metadados indisponiveis ficam explicitos, sem contar ou carregar as linhas da tabela.
 - **Timer por aba** — reexecucao periodica dos blocos da sessao
 - **Notificacoes por aba** — templates com referencias ao ultimo resultado (`{{result[0][0]}}`)

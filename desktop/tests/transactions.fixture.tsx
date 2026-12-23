@@ -21,6 +21,8 @@ runtime.request = async <T,>(method: string, params: Record<string, unknown> = {
   if (method === "system.info") return { protocol_version: 1, python_version: "fixture", capabilities: [] } as T;
   if (method === "session.create") return { session_id: params.session_id, status: "created", ready: true } as T;
   if (method === "connections.list") return { version: 2, groups: [], connections: [], ssh_tunnels: [] } as T;
+  if (method === "execution.review") return { confirmation_required: false, risks: [] } as T;
+  if (method === "parameters.scan") return { parameters: [] } as T;
   if (method === "execution.run") {
     setTimeout(() => { const event: RuntimeEvent = { event: "execution.finished", payload: { session_id: String(params.session_id), execution_id: String(params.execution_id), block_id: String(params.block_id), status: "succeeded", duration_ms: 1, results: [], variables: [] } }; listeners.forEach(listener => listener(event)); }, 0);
     return { status: "queued", execution_id: params.execution_id } as T;
