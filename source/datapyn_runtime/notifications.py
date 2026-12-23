@@ -23,8 +23,22 @@ DEFAULTS = {"enabled": True, "sound": True, "success_title": "{{type}}", "succes
             "telegram": {"enabled": False, "chat_id": ""},
             "email": {"enabled": False, "host": "", "port": 587, "use_tls": True, "use_ssl": False,
                       "username": "", "from_address": "", "to": ""}}
+# Nobody wrote these texts, so they follow the interface. Settings always store
+# the Portuguese messages of DEFAULTS, which is how an unedited one is recognized.
+DEFAULT_TEXTS = {
+    "pt-BR": {"rows": DEFAULTS["success_message"], "one_row": "Concluído! {{rows}} linha retornada",
+              "error": DEFAULTS["error_message"], "cancelled": "Execução cancelada",
+              "test_title": "DataPyn · teste", "test_message": "Teste de notificação solicitado no aplicativo."},
+    "en-US": {"rows": "Complete! {{rows}} rows returned", "one_row": "Complete! {{rows}} row returned",
+              "error": "Error: {{error}}", "cancelled": "Execution cancelled",
+              "test_title": "DataPyn · test", "test_message": "Notification test requested in the application."},
+}
 OPERATORS = frozenset({"equals", "not_equals", "contains", "not_contains", "is_empty", "is_not_empty", "greater_than", "less_than"})
 SECRET_NAMES = frozenset({"telegram_bot_token", "email_password"})
+
+
+def _default_texts(params):
+    return DEFAULT_TEXTS.get(params.get("locale"), DEFAULT_TEXTS["pt-BR"])
 
 
 def _workspace():
@@ -210,7 +224,11 @@ def evaluate(params, namespace=None, store=None, *, _loaded=None):
             result = store.frames.get(result_id) if result_id else next(reversed(store.frames.values()), None)
     render = lambda template: render_template(template, context, namespace, result)
     title = render(config["title"] if custom else settings["success_title" if success else "error_title"])
-    message = render(config["message"] if custom else settings["success_message" if success else "error_message"])
+    message_key = "success_message" if success else "error_message"
+    template = config["message"] if custom else settings[message_key]
+    if not custom and template == DEFAULTS[message_key]:
+        template = _default_texts(params)["error" if not success else "one_row" if context.get("rows") == 1 else "rows"]
+    message = render(template)
     color, suppressed, matched = (config["color"] if custom else None), False, []
     if custom:
         for index, rule in enumerate(config["rules"]):
@@ -303,6 +321,7 @@ def capture_completion(params, finished, namespace=None, store=None, *, connecti
     try:
         if status == "succeeded" and not specification.get("emit_notification", True):
             return None
+        texts = _default_texts(params)
         context = deepcopy(specification.get("context") or {})
         if connection_context is not None:
             context.update(connection_context)
@@ -318,7 +337,7 @@ def capture_completion(params, finished, namespace=None, store=None, *, connecti
         context.update({
             "session_id": finished["session_id"], "execution_id": finished["execution_id"],
             "success": status == "succeeded", "status": status, "type": params["language"],
-            "error": "Execução cancelada." if status == "cancelled" else finished.get("error", ""),
+            "error": f"{texts['cancelled']}." if status == "cancelled" else finished.get("error", ""),
             "rows": result["row_count"] if result else (finished.get("export") or {}).get("total_rows", 0) if status == "succeeded" else 0,
             "result_id": result["result_id"] if result else None,
         })
@@ -333,7 +352,8 @@ def capture_completion(params, finished, namespace=None, store=None, *, connecti
         # The legacy preview/send operation can use its most recent frame.
         # Completion rendering must explicitly select only this execution's
         # frame, including its absence, without changing that legacy behavior.
-        rendered_params = {"config": config, "context": context, "_completion_result_id": context["result_id"]}
+        rendered_params = {"config": config, "context": context, "locale": params.get("locale"),
+                           "_completion_result_id": context["result_id"]}
         preliminary = evaluate(rendered_params, namespace, store, _loaded={"settings": settings})
         if preliminary["send_external"] and any(preliminary["channels"].values()):
             prepared = prepare(rendered_params, namespace, store)
@@ -343,9 +363,9 @@ def capture_completion(params, finished, namespace=None, store=None, *, connecti
             # Preserve configured templates, but the normal cancellation is
             # a clear status rather than an execution error notification.
             if prepared["_settings"]["error_title"] == DEFAULTS["error_title"]:
-                prepared["notification"]["title"] = "Execução cancelada"
+                prepared["notification"]["title"] = texts["cancelled"]
             if prepared["_settings"]["error_message"] == DEFAULTS["error_message"]:
-                prepared["notification"]["message"] = "Execução cancelada."
+                prepared["notification"]["message"] = f"{texts['cancelled']}."
         prepared["notification"]["status"] = status
         prepared["_completion_context"] = {key: context.get(key) for key in ("session_id", "execution_id", "block_id", "workspace_id")}
         finished["notification"] = deepcopy(prepared["notification"])
@@ -389,7 +409,8 @@ def test_send(params):
     if not settings[channel]["configured"]:
         raise ValueError(f"Configure {channel} and save settings before sending a test")
     try:
-        deliver(channel, settings, {"title": "DataPyn · teste", "message": "Teste de notificação solicitado no aplicativo.", "success": True})
+        texts = _default_texts(params)
+        deliver(channel, settings, {"title": texts["test_title"], "message": texts["test_message"], "success": True})
     except Exception as error:
         raise RuntimeError(f"{type(error).__name__}: notification test delivery failed") from None
     return {"channel": channel, "status": "sent"}

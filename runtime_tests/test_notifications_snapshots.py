@@ -195,6 +195,38 @@ def test_cancelled_completion_preserves_global_and_session_custom_templates(isol
     assert response["title"] == "Custom Source" and response["message"] == "cancelled/Execução cancelada."
 
 
+@pytest.mark.parametrize(("locale", "one", "many", "failed", "cancelled", "test"), [
+    ("pt-BR", "Concluído! 1 linha retornada", "Concluído! 1,234 linhas retornadas", "Erro: timeout", "Execução cancelada",
+     "Teste de notificação solicitado no aplicativo."),
+    ("en-US", "Complete! 1 row returned", "Complete! 1,234 rows returned", "Error: timeout", "Execution cancelled",
+     "Notification test requested in the application."),
+])
+def test_default_texts_follow_the_interface_until_someone_edits_them(
+        isolated, monkeypatch, locale, one, many, failed, cancelled, test):
+    def completion(status="succeeded", rows=0, **changes):
+        finished = {"session_id": "a", "execution_id": "one", "status": status, "results": [], "error": "timeout",
+                    "export": {"total_rows": rows}, **changes}
+        params = {"language": "sql", "locale": locale, "notification": {}}
+        return notify.capture_completion(params, finished)["notification"]
+
+    # Saving the settings without editing the messages must not fix their language.
+    settings = notify.settings_set({"settings": {"telegram": {"enabled": True, "chat_id": "1"}},
+                                    "secrets": {"telegram_bot_token": "secret"}})["settings"]
+    assert settings["success_message"] == notify.DEFAULTS["success_message"]
+    assert [completion(rows=rows)["message"] for rows in (1, 1234)] == [one, many]
+    assert completion("failed")["message"] == failed
+    assert (completion("cancelled")["title"], completion("cancelled")["message"]) == (cancelled, f"{cancelled}.")
+
+    sent = []
+    monkeypatch.setattr(notify, "deliver", lambda channel, settings, notification, secrets=None: sent.append(notification))
+    notify.test_send({"channel": "telegram", "locale": locale})
+    assert sent[0]["message"] == test
+
+    notify.settings_set({"settings": {**settings, "success_message": "Vendas: {{rows}} linhas", "error_message": "Falhou: {{error}}"}})
+    assert completion(rows=1)["message"] == "Vendas: 1 linhas"
+    assert completion("failed")["message"] == "Falhou: timeout"
+
+
 def test_queue_result_only_reuses_exact_available_frame_for_success(isolated):
     store = ResultStore(pd, pl)
     queued = store.register(pd.DataFrame({"value": [7, 8]}), "queue_frame")
