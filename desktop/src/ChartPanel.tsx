@@ -51,7 +51,7 @@ export function ChartPanel({ sessionId, result, view, initialConfig, title, onCo
   const effectiveConfig = useMemo(() => chartThemeConfig(config, light), [config, light]);
   const source = chartSourceView(config, view);
   // Inspection handles can expire independently of the namespace metadata.
-  const params = { session_id: sessionId, variable_name: result.variable_name, ...source, config: effectiveConfig, language: locale };
+  const params = { session_id: sessionId, variable_name: result.variable_name, ...source, config: effectiveConfig, locale };
   const requestKey = JSON.stringify({ ...params, refreshRevision });
   const dataKey = chartPreparationKey({sessionId, resultId:result.result_id, ...source, refreshRevision}, config);
   const validation = chartConfigError(result, config, view), chart = rendered?.response;

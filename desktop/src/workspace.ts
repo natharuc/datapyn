@@ -1,6 +1,7 @@
 import { publicMongoUri } from "./documentConnectionStrings";
 import { errorText, isConnectionRecoveryOutcome, isConnectionRecoveryState, isRuntimeEvent, RuntimeRequestError, type ConnectionRecoveryState, type ExecutionContextChange, type ExecutionFinished, type Language, type ResultRef, type RuntimeEvent, type RuntimeInfo, type RuntimeTransport, type Variable,type RichOutput, type SqlCommandResult, type TransactionState, type RuntimeErrorInfo } from "./runtime";
 import {errorInfoFor} from "./errorPresentation";
+import { getLocale } from "./i18n";
 import {activeConnectionRecovery,applyConnectionRecovery,recoveryMatches} from "./connectionRecovery";
 import type { NativeDocumentRecord, NativeWorkspaceState } from "./nativeDrafts";
 import { disposeModel, flushEditorViewStates,restoreEditorViewState, selectedCode, subscribeEditorViewStates } from "./editorRegistry";
@@ -1049,6 +1050,7 @@ export class WorkspaceController {
       connection_group: block.connection_id ? undefined : block.connection_group ?? this.session(sessionId)?.extras.connection_group,
       shared_parameters: this.session(sessionId)?.extras.shared_parameters_enabled === false ? [] : this.session(sessionId)?.extras.shared_parameters ?? [],
       shared_delimiter: this.sharedDelimiter,
+      locale: getLocale(),
       export: block.export,
       notification,
     });

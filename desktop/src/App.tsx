@@ -544,15 +544,15 @@ export function App() {
     const document = encodeDocument(current);
     const extension=path.split(".").at(-1)?.toLowerCase();
     if (extension === "dpw") await runtime.request("workspace.write", { path, document });
-    else { await workspace.ensureSession(current.id); await runtime.request("document.script_export",{session_id:current.id,path,format:extension,blocks:document.blocks,overwrite:true,notebook_metadata:current.extras.notebook_metadata,shared_parameters:current.extras.shared_parameters_enabled === false ? [] : current.extras.shared_parameters,shared_parameters_enabled:current.extras.shared_parameters_enabled,db_type:exportContext(current,connections.getSnapshot().catalog.connections).connectionType,shared_delimiter:preferences.sharedDelimiter}); }
+    else { await workspace.ensureSession(current.id); await runtime.request("document.script_export",{session_id:current.id,locale:preferences.locale,path,format:extension,blocks:document.blocks,overwrite:true,notebook_metadata:current.extras.notebook_metadata,shared_parameters:current.extras.shared_parameters_enabled === false ? [] : current.extras.shared_parameters,shared_parameters_enabled:current.extras.shared_parameters_enabled,db_type:exportContext(current,connections.getSnapshot().catalog.connections).connectionType,shared_delimiter:preferences.sharedDelimiter}); }
     workspace.saved(current.id, path, document);
     rememberFile(path);
-  }, [preferences.sharedDelimiter]);
+  }, [preferences.sharedDelimiter, preferences.locale]);
   const exportScript = useCallback(async()=>{
     const current=workspace.session();if(!current || !isDesktop()) return;
     const path=await save({defaultPath:`${current.title.replace(/\.[^.]+$/,"")}.py`,filters:[{name:"Python",extensions:["py"]},{name:"SQL",extensions:["sql"]},{name:"Jupyter",extensions:["ipynb"]}]});if(!path)return;
-    await workspace.ensureSession(current.id);await runtime.request("document.script_export",{session_id:current.id,path,blocks:encodeDocument(current).blocks,overwrite:true,notebook_metadata:current.extras.notebook_metadata,shared_parameters:current.extras.shared_parameters_enabled === false ? [] : current.extras.shared_parameters,shared_parameters_enabled:current.extras.shared_parameters_enabled,db_type:exportContext(current,connections.getSnapshot().catalog.connections).connectionType,shared_delimiter:preferences.sharedDelimiter});reportMessage(`Script exportado: ${path}`);
-  },[preferences.sharedDelimiter]);
+    await workspace.ensureSession(current.id);await runtime.request("document.script_export",{session_id:current.id,locale:preferences.locale,path,blocks:encodeDocument(current).blocks,overwrite:true,notebook_metadata:current.extras.notebook_metadata,shared_parameters:current.extras.shared_parameters_enabled === false ? [] : current.extras.shared_parameters,shared_parameters_enabled:current.extras.shared_parameters_enabled,db_type:exportContext(current,connections.getSnapshot().catalog.connections).connectionType,shared_delimiter:preferences.sharedDelimiter});reportMessage(`Script exportado: ${path}`);
+  },[preferences.sharedDelimiter,preferences.locale]);
   useEffect(()=>{
     if (!isDesktop() || !profile) return;
     setStartupFilesReady(false);

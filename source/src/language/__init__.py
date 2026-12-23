@@ -72,6 +72,11 @@ class _Strings:
         return cls._instance
 
     def __getattr__(self, name: str):
+        if not self._initialized:
+            # Every runtime process owns a copy of this singleton. Without a
+            # language, S.section is a plain "[section]" string and S.section.key
+            # raises AttributeError in place of the message being reported.
+            self.init(self._language_code)
         return getattr(self._ns, name)
 
     def init(self, language_code: str = "en-US") -> None:
@@ -100,6 +105,10 @@ class _Strings:
 
         self._ns = _dict_to_namespace(self._data)
         self._initialized = True
+
+    @property
+    def is_initialized(self) -> bool:
+        return self._initialized
 
     @property
     def language_code(self) -> str:

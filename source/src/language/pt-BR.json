@@ -829,10 +829,10 @@
     "settings_title": "Configuracao do parametro",
     "validation_failed": "Parametros invalidos: {errors}",
     "status_invalid": "Parametros SQL invalidos",
-    "error_missing_value": "@{name}: valor obrigatorio nao preenchido",
-    "error_invalid_option": "@{name}: opcao invalida {value}",
+    "error_missing_value": "@{name}: valor obrigatório não preenchido",
+    "error_invalid_option": "@{name}: opção inválida {value}",
     "error_conversion": "@{name}: {error}",
-    "error_multi_requires_in": "@{name}: parametros multiplos devem ser usados dentro de IN (...)"
+    "error_multi_requires_in": "@{name}: parâmetros múltiplos devem ser usados dentro de IN (...)"
   },
   "find_replace": {
     "placeholder_find": "Buscar...",

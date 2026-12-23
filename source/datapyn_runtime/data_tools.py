@@ -408,8 +408,6 @@ def build_chart(params, namespace, store):
     from src.services.visualization.chart_data import chart_palette, chart_color
     from .chart_runtime import prepare, restyle, trace_values, label_number
     from .chart_snapshots import capture
-    from src.language import init_language
-    init_language(params.get("language", "pt-BR"))
     config = params.get("config") or {}
     if not isinstance(config, dict):
         raise ValueError("Chart config must be an object")

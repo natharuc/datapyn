@@ -18,6 +18,7 @@ from .values import describe_variables, preview, scalar
 from .stdio import isolate_kernel_output
 from .process_group import initialize_kernel_group, exit_kernel_and_children
 from .language import namespace_snapshot
+from .interface_language import use_interface_language
 from .desktop_services import enable_user_packages
 from .rich_outputs import RichOutputs
 from .sql_commands import command_result, command_results as normalized_commands, frame_command_results, is_command_frame
@@ -380,6 +381,7 @@ def kernel_main(session_id: str, commands, events, idle_timeout=300, export_canc
             job_id = job["job_id"]
             if method == "shutdown":
                 return
+            use_interface_language(params.get("locale"))
             if method == "execution.run":
                 from .transaction_settings import effective_automatic_transactions
                 params = dict(params)

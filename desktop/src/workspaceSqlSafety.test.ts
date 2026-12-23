@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeEvent, RuntimeTransport } from "./runtime";
 import { WorkspaceController } from "./workspace";
 import { sqlSafetyReview, type SqlExecutionReview, type SqlSafetyReview } from "./sqlSafety";
+import { setLocale } from "./i18n";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -45,7 +46,7 @@ function setup(code = "DELETE FROM orders") {
   controller.updateBlock(session.id, block.id, { code, block_name: "Orders" });
   return { transport, controller, session, block };
 }
-afterEach(() => { controllers.splice(0).forEach(controller => controller.dispose()); vi.useRealTimers(); });
+afterEach(() => { controllers.splice(0).forEach(controller => controller.dispose()); vi.useRealTimers(); setLocale("pt-BR"); });
 
 describe("destructive execution approval", () => {
   it.each(["sql", "python"] as const)("reviews %s before execution and does not prompt when no approval is required", async language => {
@@ -58,6 +59,18 @@ describe("destructive execution approval", () => {
     expect(controller.onConfirmSqlExecution).not.toHaveBeenCalled();
     expect(transport.calls("execution.run")[0].params).not.toHaveProperty("confirmation_token");
     transport.finish(); await run;
+  });
+
+  it("asks the runtime for messages in the current interface language", async () => {
+    const { transport, controller, session, block } = setup("SELECT @cliente");
+    for (const [index, locale] of (["pt-BR", "en-US", "pt-BR"] as const).entries()) {
+      setLocale(locale);
+      const run = controller.runBlock(session.id, block.id);
+      await vi.waitFor(() => expect(transport.calls("execution.run")).toHaveLength(index + 1));
+      expect(transport.calls("execution.review")[index].params.locale).toBe(locale);
+      expect(transport.calls("execution.run")[index].params.locale).toBe(locale);
+      transport.finish(index); await run;
+    }
   });
 
   it("waits for explicit approval of the selected filtered command, with no running clock or duplicate F5", async () => {
