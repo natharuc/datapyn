@@ -15,6 +15,19 @@ export function titleBarArea(box: Pick<DOMRect, "top" | "right" | "width" | "hei
   return { right, top, width, height };
 }
 
+/** Calls back when the scale changes. Another monitor can change it alone, which is not a resize. */
+export function watchScale(view: Pick<Window, "devicePixelRatio" | "matchMedia">, changed: () => void) {
+  let query: MediaQueryList;
+  const watch = () => {
+    query = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
+    query.addEventListener("change", update);
+  };
+  const stop = () => query.removeEventListener("change", update);
+  const update = () => { stop(); watch(); changed(); };
+  watch();
+  return stop;
+}
+
 const shapes: Record<TitleBarButton | "restore", string> = {
   minimize: "M.5 5.5h9",
   maximize: "M2 .5h6A1.5 1.5 0 0 1 9.5 2v6A1.5 1.5 0 0 1 8 9.5H2A1.5 1.5 0 0 1 .5 8V2A1.5 1.5 0 0 1 2 .5z",
@@ -38,11 +51,12 @@ export function WindowControls() {
       reported = key;
       void invoke("title_bar_controls", { area, page }).catch(() => { reported = ""; });
     };
-    // The interface size changes the height; another monitor changes only the scale.
+    // The interface size changes the height.
     const sizes = new ResizeObserver(report);
     sizes.observe(element);
     window.addEventListener("resize", report);
-    return () => { sizes.disconnect(); window.removeEventListener("resize", report); };
+    const stopScale = watchScale(window, report);
+    return () => { sizes.disconnect(); window.removeEventListener("resize", report); stopScale(); };
   }, []);
   const button = (name: TitleBarButton, label: string, shape = shapes[name]) => <button type="button" tabIndex={-1} aria-label={label}
     className={`${name}${state.hovered === name ? state.pressed ? " pressed" : " hovered" : ""}`} onClick={() => void invoke("title_bar_press", { button: name })}>
