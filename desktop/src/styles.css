@@ -68,7 +68,6 @@ kbd { font: .9167rem 'Ubuntu Mono', monospace; border: 1px solid var(--border-mu
 .run-button kbd { background: transparent; border-color: color-mix(in srgb,var(--on-accent) 40%,transparent); color: var(--on-accent); margin-left: 8px; }
 .text-button { padding: 6px 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 4px; color: var(--muted); white-space: nowrap; font-size: .9167rem; }
 .stop-button { color: var(--danger); }
-.toolbar-hint { color: var(--muted); font-size: .9167rem; margin-right: 5px; }
 .runtime-banner { display: flex; gap: 8px; align-items: center; padding: 8px 16px; background: color-mix(in srgb, var(--warning) 10%, var(--panel)); border-bottom: 1px solid var(--border-muted); color: var(--warning); font-size: .9167rem; flex-shrink: 0; }
 .workbench { display: flex; flex: 1; min-height: 0; }
 .explorer-panel { width: 236px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); }
