@@ -37,6 +37,8 @@ Object.entries(newEnglish).forEach(([text,translated]) => {
   if(!fragment || !(near in enText)) enText[near] = translated;
   if(!fragment || !(reverse in ptText)) ptText[reverse] = text.replace(CONTEXT,"");
 });
+// "..." is one of the texts and has nothing left to compare, so it would be the near match of every empty text.
+delete enText[""];delete ptText[""];
 function known(text:string, selected:Locale):string|undefined {
   return selected === "en-US" ? enKeys[text] ?? newEnglish[text] ?? enText[normal(text)]
     : ptKeys[text] ?? (sources.has(text) ? text.replace(CONTEXT,"") : ptText[normal(text)]);

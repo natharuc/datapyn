@@ -9,6 +9,9 @@ describe("Live interface locale",()=>{
     expect(translate("Enter the connection name.",{},"pt-BR")).toBe("Informe o nome da conexão.");
     expect(translate("server-side custom error",{},"en-US")).toBe("server-side custom error");
   });
+  it("leaves a text without letters as it is",()=>{
+    for(const locale of ["pt-BR","en-US"] as const)expect([""," ",".","…","..."].map(text=>translate(text,{},locale))).toEqual([""," ",".","…","..."]);
+  });
   it("interpolates user-provided names once without interpreting braces inside them",()=>{
     expect(translate("Excluir “{name}” do catálogo?",{name:"{admin} ☃"},"en-US")).toBe("Delete “{admin} ☃” from the catalog?");
   });
