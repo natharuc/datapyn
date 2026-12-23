@@ -7,4 +7,4 @@ if __name__ == "__main__":
 
     from datapyn_runtime.__main__ import main
 
-    main()
+    raise SystemExit(main())

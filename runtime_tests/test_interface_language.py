@@ -126,7 +126,7 @@ def test_interface_language_reads_the_dictionaries_only_when_it_changes(without_
 
 ROOT = Path(__file__).resolve().parents[1]
 # These modules choose between their own Portuguese and English texts.
-BILINGUAL = {"syntax_diagnostics.py", "sql_schema_diagnostics.py", "document_diagnostics.py", "notifications.py"}
+BILINGUAL = {"agent_cli.py", "syntax_diagnostics.py", "sql_schema_diagnostics.py", "document_diagnostics.py", "notifications.py"}
 REUSED = ("database_connector.py", "connection_recovery.py", "sqlserver_network_auth.py")
 PORTUGUESE = re.compile(
     r"[ãõçáéíóúâêôà]|\b(aceita|aguarde|antes|arquivo|banco|bloco|coluna|confira|confirme|consulta|de|demais|des[st][ae]|deve|entre|erro|"

@@ -8,7 +8,6 @@ import queue
 import sys
 import threading
 
-from .supervisor import Supervisor
 from .stdio import detach_child_stdin
 
 MAX_REQUEST_BYTES = 24 * 1024 * 1024
@@ -63,9 +62,13 @@ class ProtocolWriter:
 
 def main():
     multiprocessing.freeze_support()
+    if sys.argv[1:2] == ["--cli"]:
+        from .agent_cli import main as cli_main
+        return cli_main(sys.argv[2:])
     if "--mcp-stdio" in sys.argv[1:]:
         from .mcp_stdio import main as mcp_main
         return mcp_main()
+    from .supervisor import Supervisor
     child_stdin = detach_child_stdin()
     # Windows stdio defaults must not corrupt Unicode protocol data.
     if hasattr(sys.stdout, "reconfigure"):
