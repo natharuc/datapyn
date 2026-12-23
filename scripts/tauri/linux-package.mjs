@@ -34,7 +34,9 @@ if [ ! -f "$application" ]; then
   rm -f -- "$temporary"
   trap - EXIT HUP INT TERM
 fi
-export APPIMAGE_EXTRACT_AND_RUN=1
+# Every process of the same version shares the unpacked files. The first one to
+# end must not take them away from the app or from the server of an AI agent.
+export APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1
 exec "$application" "$@"
 `;
 }

@@ -19,7 +19,7 @@ function launcherFixture(t, portable = false) {
   const data = join(directory, "user data");
   const env = { ...process.env, HOME: posix(join(directory, "home")), XDG_DATA_HOME: posix(data), DATAPYN_TAURI_TEST_LOG: posix(log), ...(portable ? {} : { DATAPYN_TAURI_SEED_ROOT: posix(seed) }) };
   if (portable) delete env.DATAPYN_TAURI_SEED_ROOT;
-  const app = label => `#!/bin/sh\nprintf '%s|%s|%s' '${label}' "$APPIMAGE_EXTRACT_AND_RUN" "$1" > "$DATAPYN_TAURI_TEST_LOG"\n`;
+  const app = label => `#!/bin/sh\nprintf '%s|%s|%s|%s' '${label}' "$APPIMAGE_EXTRACT_AND_RUN" "$NO_CLEANUP" "$1" > "$DATAPYN_TAURI_TEST_LOG"\n`;
   return { directory, seed, script, log, data, env, app, managed: join(data, "datapyn-tauri/installation/DataPyn-Tauri.AppImage") };
 }
 
@@ -28,13 +28,13 @@ for (const portable of [false, true]) test(`${portable ? "portable" : "Debian"} 
   writeFileSync(join(fixture.seed, "DataPyn-Tauri.AppImage"), fixture.app("initial"), { mode: 0o755 });
   const run = () => spawnSync(shell, [posix(fixture.script), "query with spaces.dpyn"], { env: fixture.env, encoding: "utf8", windowsHide: true });
   assert.equal(run().status, 0);
-  assert.equal(readFileSync(fixture.log, "utf8"), "initial|1|query with spaces.dpyn");
+  assert.equal(readFileSync(fixture.log, "utf8"), "initial|1|1|query with spaces.dpyn");
   assert.ok(existsSync(fixture.managed));
   writeFileSync(fixture.managed, fixture.app("updated"));
   chmodSync(fixture.managed, 0o755);
   writeFileSync(join(fixture.seed, "DataPyn-Tauri.AppImage"), fixture.app("package-upgrade-seed"));
   assert.equal(run().status, 0);
-  assert.equal(readFileSync(fixture.log, "utf8"), "updated|1|query with spaces.dpyn");
+  assert.equal(readFileSync(fixture.log, "utf8"), "updated|1|1|query with spaces.dpyn");
   assert.deepEqual(readdirSync(join(fixture.data, "datapyn-tauri/installation")), ["DataPyn-Tauri.AppImage"]);
 });
 
