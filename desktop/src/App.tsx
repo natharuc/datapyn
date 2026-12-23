@@ -393,6 +393,10 @@ export function App() {
     root.style.setProperty("--left-width", `${preferences.leftWidth}px`); root.style.setProperty("--right-width", `${preferences.rightWidth}px`);
     try { savePreferences({ ...preferences, leftVisible, rightVisible, resultHeight }); } catch { /* Explicit .dpw saves remain available. */ }
   }, [preferences, leftVisible, rightVisible, resultHeight]);
+  // Agents also read messages of DataPyn, outside this window.
+  useEffect(() => {
+    if (state.runtimeStatus === "ready" && profile && !switchingProfile) void runtime.request("agents.settings.set",{locale:preferences.locale}).catch(() => {});
+  }, [preferences.locale, profile?.active_id, state.runtimeStatus, switchingProfile]);
   useEffect(()=>{if(preferences.theme !== "system")return;const query=matchMedia("(prefers-color-scheme: light)"),update=()=>{document.documentElement.dataset.theme=query.matches?"light":"dark";};query.addEventListener("change",update);return()=>query.removeEventListener("change",update);},[preferences.theme]);
   useEffect(() => {
     let current=true;

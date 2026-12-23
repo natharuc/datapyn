@@ -194,6 +194,12 @@ fn allowed_method(method: &str) -> bool {
             | "session.close"
             | "connection.connect"
             | "connection.recover"
+            | "agents.settings.get"
+            | "agents.settings.set"
+            | "agents.command.install"
+            | "agents.command.remove"
+            | "agents.activity.list"
+            | "agents.activity.clear"
             | "telemetry.settings.get"
             | "telemetry.settings.set"
             | "telemetry.event"
@@ -622,6 +628,9 @@ fn configure_app_storage(command: &mut Command, state: &std::path::Path) {
         .env_remove("DATAPYN_WORKSPACE_PATH")
         .env_remove("DATAPYN_SNAPSHOT_ROOT")
         .env("DATAPYN_TAURI_VERSION", env!("CARGO_PKG_VERSION"));
+    if let Some(command_line) = crate::runtime_location::command_line() {
+        command.env("DATAPYN_CLI_COMMAND", json!(command_line).to_string());
+    }
 }
 
 #[cfg(test)]

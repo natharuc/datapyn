@@ -974,6 +974,10 @@ class Supervisor:
         if method in {"transactions.settings.get", "transactions.settings.set"}:
             from .transaction_settings import settings_get, settings_set
             return settings_get() if method.endswith(".get") else settings_set(params)
+        if method.startswith("agents."):
+            from . import agent_settings
+            if method in agent_settings.METHODS:
+                return agent_settings.dispatch(method, params, self.profile_path)
         if method in {"sql.safety.settings.get", "sql.safety.settings.set"}:
             from .sql_safety_settings import settings_get, settings_set
             return settings_get() if method.endswith(".get") else settings_set(params)

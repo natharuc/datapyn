@@ -30,7 +30,7 @@ runtime.request=async<T,>(method:string,params:Record<string,unknown>={}):Promis
     "pynia.state":{},
   };
   if(method==="session.create")return {session_id:params.session_id} as T;
-  if(method==="session.close" || method==="workspace.profiles.patch" || method==="connection.idle_timeout" || method==="language.diagnostics.cancel" || method==="language.prepare")return {} as T;
+  if(method==="session.close" || method==="workspace.profiles.patch" || method==="agents.settings.set" || method==="connection.idle_timeout" || method==="language.diagnostics.cancel" || method==="language.prepare")return {} as T;
   if(Object.hasOwn(responses,method))return structuredClone(responses[method]) as T;
   failures.push(method);throw new Error(`Unexpected fixture RPC: ${method}`);
 };

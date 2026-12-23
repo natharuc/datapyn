@@ -30,7 +30,7 @@ runtime.request=async<T,>(method:string,params:Record<string,unknown>={}):Promis
   }
   if(method==="connection.connect")await new Promise(resolve=>setTimeout(resolve,150));
   if(method==="session.create")return {session_id:params.session_id} as T;
-  if(["session.close","workspace.profiles.patch","connection.idle_timeout","language.diagnostics.cancel","language.prepare"].includes(method))return {} as T;
+  if(["session.close","workspace.profiles.patch","agents.settings.set","connection.idle_timeout","language.diagnostics.cancel","language.prepare"].includes(method))return {} as T;
   if(Object.hasOwn(responses,method))return structuredClone(responses[method]) as T;
   failures.push(method);throw new Error(`Unexpected fixture RPC: ${method}`);
 };
