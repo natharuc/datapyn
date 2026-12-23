@@ -38,7 +38,7 @@ try{
     await page.keyboard.press("Control+Shift+t");await count(0);
     await saveDialog.getByRole("button",{name:labels.Voltar,exact:true}).click();
     assert.equal((await state()).activeId,originalId);assert.deepEqual(await titles(),["Recovered analysis"]);
-    await page.getByRole("button",{name:"Fechar Recovered analysis",exact:true}).click();await saveDialog.waitFor();
+    await page.getByRole("button",{name:`${labels.Fechar} Recovered analysis`,exact:true}).click();await saveDialog.waitFor();
     await saveDialog.getByRole("button",{name:labels.Descartar,exact:true}).click();await count(1);await editorReady();
     await focusEditor();await page.keyboard.press("Control+Shift+t");await count(0);await editorReady();
     const recovered=await state();assert.notEqual(recovered.activeId,originalId);assert.deepEqual(await titles(),["Recovered analysis"]);
@@ -49,10 +49,10 @@ try{
     // A regular tab closes with X; the app menu reopens it, retaining its position.
     await page.evaluate(()=>window.__CLOSED_TABS_TEST__.seed("Recovered analysis", "SELECT 1;",false));
     await page.locator(".new-session").click();await editorReady();await page.evaluate(()=>window.__CLOSED_TABS_TEST__.seed("Second analysis","SELECT 2;",false));await editorReady();await page.evaluate(()=>window.__CLOSED_TABS_TEST__.saved());
-    await page.getByRole("button",{name:"Fechar Second analysis",exact:true}).click();await count(1);
+    await page.getByRole("button",{name:`${labels.Fechar} Second analysis`,exact:true}).click();await count(1);
     await page.getByRole("button",{name:labels.Mais,exact:true}).click();await page.getByRole("menuitem",{name:labels["Reabrir aba fechada"],exact:true}).click();await count(0);await editorReady();
     assert.deepEqual(await titles(),["Recovered analysis","Second analysis"]);
-    await page.getByRole("button",{name:"Fechar Second analysis",exact:true}).click();await count(1);
+    await page.getByRole("button",{name:`${labels.Fechar} Second analysis`,exact:true}).click();await count(1);
     await page.locator(".session-tab").first().click({button:"right"});await page.locator(".tab-context").getByRole("button",{name:labels["Reabrir aba fechada"],exact:true}).click();await count(0);await editorReady();
     assert.deepEqual(await titles(),["Recovered analysis","Second analysis"]);
 
@@ -70,7 +70,7 @@ try{
     assert.equal(await settings.getByLabel(`${labels.Atalho} ${labels["Reabrir aba fechada"]}`,{exact:true}).inputValue(),"Ctrl+Shift+T");
     assert.equal(await settings.getByLabel(`${labels.Atalho} ${labels["Atualizar schema"]}`,{exact:true}).inputValue(),"Ctrl+Alt+R");
     await settings.getByRole("button",{name:labels.Fechar,exact:true}).click();
-    await page.getByRole("button",{name:"Fechar Second analysis",exact:true}).click();await count(1);
+    await page.getByRole("button",{name:`${labels.Fechar} Second analysis`,exact:true}).click();await count(1);
     assert.deepEqual(await page.evaluate(()=>window.__CLOSED_TABS_TEST__.failures),[]);
     await page.reload();await page.waitForFunction(()=>window.__CLOSED_TABS_TEST__?.snapshot().runtimeStatus==="ready");await page.locator(".new-session:not([disabled])").waitFor();await count(0);
     console.log(`PASS ${locale}: real App/Monaco shortcut, cancel/discard, selection/scroll/focus, X/menu, bulk LIFO, legacy shortcut migration and app-lifetime history`);

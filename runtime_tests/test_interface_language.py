@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import ast
+import json
+from pathlib import Path
+import re
 import sys
 
 import pytest
@@ -118,3 +122,55 @@ def test_interface_language_reads_the_dictionaries_only_when_it_changes(without_
     for locale in ("pt-BR", "pt-BR", None, "en-US", "en-US", "pt-BR"):
         use_interface_language(locale)
     assert loaded == ["pt-BR", "en-US", "pt-BR"]
+
+
+ROOT = Path(__file__).resolve().parents[1]
+# These modules choose between their own Portuguese and English texts.
+BILINGUAL = {"syntax_diagnostics.py", "sql_schema_diagnostics.py", "document_diagnostics.py", "notifications.py"}
+REUSED = ("database_connector.py", "connection_recovery.py", "sqlserver_network_auth.py")
+PORTUGUESE = re.compile(r"[ãõçáéíóúâêôà]|\b(aceita|aguarde|arquivo|bloco|consulta|demais|escolha|informe|requer|selecione)\b", re.I)
+
+
+def message_text(node):
+    """The text of a literal, an f-string or a concatenation, with {} in place of each value."""
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.JoinedStr):
+        return "".join(part.value if isinstance(part, ast.Constant) else "{}" for part in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        parts = [message_text(node.left), message_text(node.right)]
+        return None if parts == [None, None] else "".join("{}" if part is None else part for part in parts)
+    return None
+
+
+def portuguese_messages(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    pending = [tree]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, ast.Compare):
+            continue  # Recognizes the message of a database, such as "não existe" in lowered.
+        text = message_text(node)
+        if text is not None:
+            if " " in text and PORTUGUESE.search(text):
+                yield node.lineno, re.sub(r"\{\}: \{\}", "{}", text)
+            continue
+        docstring = ast.get_docstring(node, clean=False) if isinstance(
+            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else None
+        pending.extend(child for child in ast.iter_child_nodes(node) if not (
+            docstring is not None and isinstance(child, ast.Expr) and child is node.body[0]))
+
+
+def test_every_portuguese_message_has_english_in_the_interface():
+    """The interface translates these messages, so the runtime does not need to know its language."""
+    sources = set()
+    for name in ("i18nEnglish", "featureEnglish", "messagesEnglish"):
+        entries = json.loads((ROOT / f"desktop/src/{name}.json").read_text(encoding="utf-8"))
+        sources.update(re.sub(r"\{\w+\}", "{}", text) for text in entries)
+    files = [path for path in sorted((ROOT / "source/datapyn_runtime").glob("*.py")) if path.name not in BILINGUAL]
+    files += [ROOT / "source/src/database" / name for name in REUSED]
+    messages = [(path.name, line, text) for path in files for line, text in portuguese_messages(path)]
+    assert len(messages) > 90
+    # Suffixes are added to another message: "NameError: … (linha 3)".
+    assert [item for item in messages if item[2] not in sources and not (
+        item[2].startswith(" ") and any(source.endswith("{}" + item[2]) for source in sources))] == []

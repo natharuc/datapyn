@@ -20,7 +20,7 @@ export function SshTunnelsSettings({ controller = connections, query = "" }: { c
   if (query && !tunnels.length && !localizedSearch(query, "Túneis SSH")) return null;
   return <section className="ssh-tunnels-settings" aria-label={t("Túneis SSH")}>
     <div className="ssh-tunnels-toolbar"><strong>{t("Túneis SSH")}</strong><button className="secondary-button" disabled={snapshot.loading} onClick={() => { setError(""); setEditing("new"); }}><Plus size={14} />{t("Novo túnel")}</button></div>
-    {(error || snapshot.error) && <p role="alert" className="form-error">{error || snapshot.error}</p>}
+    {(error || snapshot.error) && <p role="alert" className="form-error">{t(error || snapshot.error || "")}</p>}
     {snapshot.loading && <p role="status" className="ssh-tunnel-status"><LoaderCircle size={14} className="spin" />{t("Carregando…")}</p>}
     {!snapshot.loading && !tunnels.length && <p className="form-hint">{query ? t("Nenhum túnel encontrado.") : t("Nenhum túnel cadastrado.")}</p>}
     <ul className="ssh-tunnel-list">{tunnels.map(item => <li key={item.id}>
@@ -30,7 +30,7 @@ export function SshTunnelsSettings({ controller = connections, query = "" }: { c
       <button className="icon-button" title={t("Excluir túnel {name}", { name: item.name })} aria-label={t("Excluir túnel {name}", { name: item.name })} onClick={() => { setError(""); setDeleting(item); }}><Trash2 size={14} /></button>
     </li>)}</ul>
     {editing && <SshTunnelDialog initial={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} onSave={(name, config) => saveSshTunnel(controller, name, config, editing === "new" ? undefined : editing.id)} />}
-    {deleting && <Modal title={t("Excluir túnel SSH")} onClose={() => { if (!busy) setDeleting(undefined); }}><p className="catalog-modal-copy">{t("Excluir “{name}”?", { name: deleting.name })}</p>{error && <p role="alert" className="form-error ssh-tunnel-delete-error">{error}</p>}<footer className="modal-footer"><button className="secondary-button" disabled={busy} onClick={() => setDeleting(undefined)}>{t("Cancelar")}</button><button className="primary-button" disabled={busy} onClick={async () => { setBusy(true); setError(""); try { await controller.mutate("ssh.tunnels.delete", { tunnel_id: deleting.id }); setDeleting(undefined); } catch (failure) { setError(errorText(failure)); } finally { setBusy(false); } }}>{t("Excluir")}</button></footer></Modal>}
+    {deleting && <Modal title={t("Excluir túnel SSH")} onClose={() => { if (!busy) setDeleting(undefined); }}><p className="catalog-modal-copy">{t("Excluir “{name}”?", { name: deleting.name })}</p>{error && <p role="alert" className="form-error ssh-tunnel-delete-error">{t(error)}</p>}<footer className="modal-footer"><button className="secondary-button" disabled={busy} onClick={() => setDeleting(undefined)}>{t("Cancelar")}</button><button className="primary-button" disabled={busy} onClick={async () => { setBusy(true); setError(""); try { await controller.mutate("ssh.tunnels.delete", { tunnel_id: deleting.id }); setDeleting(undefined); } catch (failure) { setError(errorText(failure)); } finally { setBusy(false); } }}>{t("Excluir")}</button></footer></Modal>}
   </section>;
 }
 
@@ -69,7 +69,7 @@ export function SshTunnelDialog({ initial, onClose, onSave }: { initial?: SavedS
       </>}
       <p className="connection-ssh-note">{t("A senha SSH e a passphrase são salvas no armazenamento seguro do sistema.")}</p>
     </fieldset>
-    {error && <p role="alert" className="form-error">{error}</p>}{message && <p role="status" className="connection-test-success">{message}</p>}
+    {error && <p role="alert" className="form-error">{t(error)}</p>}{message && <p role="status" className="connection-test-success">{t(message)}</p>}
     <footer className="modal-footer"><button type="button" className="secondary-button" disabled={busy && !testId.current} onClick={() => testId.current ? cancelTest() : void test()}>{testId.current ? <LoaderCircle size={14} className="spin" /> : null}{testId.current ? t("Cancelar teste") : t("Testar túnel")}</button><span className="toolbar-spacer" /><button type="button" className="secondary-button" onClick={close}>{t("Cancelar")}</button><button type="submit" className="primary-button" disabled={busy}>{t("Salvar")}</button></footer>
   </form></Modal>;
 }

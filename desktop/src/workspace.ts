@@ -1,7 +1,7 @@
 import { publicMongoUri } from "./documentConnectionStrings";
 import { errorText, isConnectionRecoveryOutcome, isConnectionRecoveryState, isRuntimeEvent, RuntimeRequestError, type ConnectionRecoveryState, type ExecutionContextChange, type ExecutionFinished, type Language, type ResultRef, type RuntimeEvent, type RuntimeInfo, type RuntimeTransport, type Variable,type RichOutput, type SqlCommandResult, type TransactionState, type RuntimeErrorInfo } from "./runtime";
 import {errorInfoFor} from "./errorPresentation";
-import { getLocale } from "./i18n";
+import { getLocale, translate } from "./i18n";
 import {activeConnectionRecovery,applyConnectionRecovery,recoveryMatches} from "./connectionRecovery";
 import type { NativeDocumentRecord, NativeWorkspaceState } from "./nativeDrafts";
 import { disposeModel, flushEditorViewStates,restoreEditorViewState, selectedCode, subscribeEditorViewStates } from "./editorRegistry";
@@ -102,7 +102,7 @@ export const newId = () => globalThis.crypto.randomUUID();
 export const newBlock = (language: Language = "sql", code = ""): Block => ({
   id: newId(), block_name: "", language, code, is_active: true, status: "idle", disable_automatic_transactions: false,
 });
-export const newSession = (title = "Análise 1"): SessionDocument => {
+export const newSession = (title = translate("Análise {number}",{number:1})): SessionDocument => {
   const block = newBlock();
   return { id: newId(), title, blocks: [block], focusedBlockId: block.id,
     results: [], variables: [], images: [], commandExecutions: [], logs: [], busy: false, resultRevision: 0, modified: false, extras: {} };
@@ -117,6 +117,8 @@ function optionalObject(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
 type PortableChart = {id: string; config: Record<string, unknown>; title: string; variable_name: string};
+const rowCount = (count: number) => `${count.toLocaleString(getLocale())} ${count === 1 ? "linha" : "linhas"}`;
+const chartTitle = (index: number) => translate("Gráfico {number}", {number: index + 1});
 
 function legacyChartIndex(value: unknown, count: number): number | undefined {
   // Qt stores the chart's index, independently of its position among data tabs.
@@ -128,7 +130,7 @@ function restoreCharts(extras: Record<string, unknown>): Record<string, unknown>
   const state = optionalObject(extras.result_view_state), legacy = optionalObject(state?.charts);
   const legacyConfigs = Array.isArray(legacy?.configs) ? legacy.configs.filter(config => optionalObject(config)) as Record<string, unknown>[] : undefined;
   const charts = Array.isArray(extras.charts) ? extras.charts as PortableChart[] : legacyConfigs?.map((config, index) => ({
-    id: newId(), title: String(config.title || `Gráfico ${index + 1}`), variable_name: String(config.source_label || "df"), config: {...config},
+    id: newId(), title: String(config.title || chartTitle(index)), variable_name: String(config.source_label || "df"), config: {...config},
   }));
   if (!charts) return extras;
   const hasModernSelection = Object.prototype.hasOwnProperty.call(extras, "desktop_chart_id");
@@ -145,7 +147,7 @@ function encodeCharts(extras: Record<string, unknown>): Record<string, unknown> 
   const previousIndex = legacyChartIndex(legacy?.active_index, charts.length);
   const activeIndex = selected >= 0 ? selected : previousIndex;
   const configs = charts.map((chart, index) => ({...chart.config,
-    ...(chart.title !== String(chart.config.title || `Gráfico ${index + 1}`) ? {title: chart.title} : {}),
+    ...(chart.title !== String(chart.config.title || chartTitle(index)) ? {title: chart.title} : {}),
     ...(chart.variable_name !== String(chart.config.source_label || "df") ? {source_label: chart.variable_name} : {}),
     ...(chart.config.stacking === "grouped" ? {stacking: "none"} : {}),
   }));
@@ -157,7 +159,7 @@ function encodeCharts(extras: Record<string, unknown>): Record<string, unknown> 
 }
 
 /** Reads the actual single-tab .dpw format. Unknown settings survive a round trip. */
-export function decodeDocument(input: unknown, title = "Análise importada", restoreId = false): SessionDocument {
+export function decodeDocument(input: unknown, title = translate("Análise importada"), restoreId = false): SessionDocument {
   const outer = object(input);
   const document = "document" in outer ? object(outer.document) : outer;
   if (!Array.isArray(document.blocks)) throw new Error("Este arquivo não contém uma aba DataPyn com blocos. Abra um arquivo .dpw de uma análise.");
@@ -256,7 +258,7 @@ export function applyRuntimeEvent(session: SessionDocument, event: RuntimeEvent,
       executionOutput: lastCommands ? {executionId:lastCommands.executionId,kind:"commands"} : undefined,
       notice: "Runtime da sessão reiniciado. Variáveis e conexão foram descartadas; reconecte antes de executar SQL.",
       blocks: session.blocks.map((block) => ["running", "queued", "cancelling"].includes(block.status) ? { ...block, results:undefined, transactionState:undefined, connectionRecovery:undefined, executionStartedAt:undefined, status: "cancelled" } : {...block,results:undefined,transactionState:undefined,connectionRecovery:undefined,executionStartedAt:undefined}),
-      logs: appendLog(session, "system", "Sessão reiniciada: namespace e conexão descartados.\n") };
+      logs: appendLog(session, "system", `${translate("Sessão reiniciada: namespace e conexão descartados.")}\n`) };
   }
   if (event.event === "execution.started") {
     return { ...session, blocks: session.blocks.map((block) => block.id === session.currentBlockId && ["queued", "running", "cancelling"].includes(block.status) && block.executionStartedAt === undefined
@@ -266,7 +268,7 @@ export function applyRuntimeEvent(session: SessionDocument, event: RuntimeEvent,
     const running = session.blocks.find((block) => block.status === "running" || block.status === "cancelling");
     return { ...session, logs: appendLog(session, event.payload.stream, event.payload.text, running?.block_name ?? "",event.payload.execution_id) };
   }
-  if (event.event === "execution.export_progress") return {...session,notice:`Download: ${event.payload.total_rows.toLocaleString()} linhas · ${(event.payload.size_bytes/1048576).toFixed(1)} MiB`};
+  if (event.event === "execution.export_progress") return {...session,notice:`Download: ${rowCount(event.payload.total_rows)} · ${(event.payload.size_bytes/1048576).toFixed(1)} MiB`};
   const payload = event.payload;
   const errorInfo=payload.error_info??(payload.error?errorInfoFor(payload.error):undefined);
   if(payload.connection_recovery){
@@ -300,7 +302,7 @@ export function applyRuntimeEvent(session: SessionDocument, event: RuntimeEvent,
     variables: payload.status === "cancelled" || payload.connection_lost ? session.variables : payload.variables ?? session.variables,
     images: payload.status === "cancelled" || payload.connection_lost ? session.images : payload.rich_outputs?.filter((item) => item.type === "image").map(({ data, mime }) => ({ data, mime })) ?? [],
     richOutputs:payload.status === "cancelled" || payload.connection_lost ? session.richOutputs : payload.rich_outputs ?? [],
-    notice:payload.export ? (payload.export.cancelled?"Download cancelado.":`Download concluído: ${payload.export.total_rows.toLocaleString()} linhas · ${payload.export.files.map(f=>f.path).join(", ")}`) : session.notice,
+    notice:payload.export ? (payload.export.cancelled?"Download cancelado.":`Download concluído: ${rowCount(payload.export.total_rows)} · ${payload.export.files.map(f=>f.path).join(", ")}`) : session.notice,
     logs: errorInfo ? appendLog(session, "stderr", errorInfo.message + "\n",runningBlock?.block_name??"",payload.execution_id,errorInfo) : payload.export ? appendLog(session,"system",`Download: ${payload.export.files.map(f=>f.path).join(", ")}\n`,runningBlock?.block_name??"",payload.execution_id) : session.logs,
   };
 }
@@ -394,7 +396,7 @@ export class WorkspaceController {
     this.nativeRecords.clear();this.nativeSources.clear();this.editorViews.clear();
     const seenBlocks=new Set<string>(),seenSessions=new Set<string>();
     const sessions=(snapshot.documents ?? []).map(entry=>{
-      const title=typeof entry.title==="string"?entry.title:"Análise";
+      const title=typeof entry.title==="string"?entry.title:translate("Análise");
       const s=decodeDocument(entry.document,title,true);s.title=title;s.filePath=typeof entry.filePath==="string"?entry.filePath:undefined;s.modified=entry.modified===true;
       if(entry.sessionId&&/^[A-Za-z0-9_-]{1,128}$/.test(entry.sessionId))s.id=entry.sessionId;
       if(seenSessions.has(s.id))s.id=newId();seenSessions.add(s.id);
@@ -542,7 +544,7 @@ export class WorkspaceController {
     if(task)void task.catch(()=>{/* The target tab retains its authentication error and retry controls. */});
   }
   createSession(options:NewSessionOptions={}) {
-    let session = this.applyNewSessionLayout(newSession(`Análise ${this.state.sessions.length + 1}`));
+    let session = this.applyNewSessionLayout(newSession(translate("Análise {number}",{number:this.state.sessions.length + 1})));
     const source=this.session(options.sourceSessionId);
     if(options.inheritConnection!==false && source)session=this.inheritConnection(session,source);
     this.setState({ ...this.state, sessions: [...this.state.sessions, session], activeId: session.id });
@@ -607,8 +609,9 @@ export class WorkspaceController {
   clearImportStatus(sessionId: string) {this.patchSession(sessionId,s=>dataImportPending(s.dataImport)?s:{...s,dataImport:undefined});}
   duplicateSession(id: string) {
     const original = this.session(id); if (!original) return;
-    const copy = this.importDocument(encodeDocument(original),`${original.title} (cópia)`);
-    this.patchSession(copy.id,s=>({...this.inheritConnection(s,original,false),title:`${original.title} (cópia)`,modified:true}));
+    const title = translate("{name} (cópia)",{name:original.title});
+    const copy = this.importDocument(encodeDocument(original),title);
+    this.patchSession(copy.id,s=>({...this.inheritConnection(s,original,false),title,modified:true}));
     this.prepareNewSessionConnection(this.session(copy.id)!);return this.session(copy.id);
   }
   saved(id: string, path: string, savedDocument: Record<string, unknown>) {

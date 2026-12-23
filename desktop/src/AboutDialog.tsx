@@ -57,7 +57,7 @@ export function AboutDialog({onClose,onMessage}:{onClose:()=>void;onMessage?:(me
         </div>:<p>{t("Runtime indisponível.")}</p>}
       </details>
       <p className="about-diagnostic-note">{t("O diagnóstico contém versões e informações do sistema. Código, dados, conexões e credenciais ficam de fora.")}</p>
-      {error&&<p className="data-error" role="alert">{error}</p>}
+      {error&&<p className="data-error" role="alert">{t(error)}</p>}
     </div>
     <footer>
       <button disabled={busy||!report} onClick={()=>void action(()=>copySupportReport(),"Diagnóstico copiado.")}><Clipboard size={13}/>{t("Copiar diagnóstico")}</button>

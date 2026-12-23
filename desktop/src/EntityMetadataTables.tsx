@@ -1,13 +1,16 @@
 import {useState} from "react";
 import {Search} from "lucide-react";
 import {featureTranslate as t} from "./featureTranslations";
+import {translateCount} from "./i18n";
 import type {EntityColumn,EntityKey,EntityMetadata} from "./entityDetails";
 
+const size=(count:number,one:string,many:string)=>translateCount(count,one,many,{count});
+
 export function EntityColumnLimit({column}:{column:EntityColumn}) {
-  if(column.length!==null)return <>{column.length<0?"MAX":t(column.lengthUnit==="bytes"?"{count} bytes":"{count} caracteres",{count:column.length})}</>;
-  if(column.precision!==null&&column.precisionRadix===2)return <>{t("{count} bits",{count:column.precision})}</>;
-  if(column.precision!==null&&(column.precisionRadix===10||/^(?:decimal|numeric|number|smallint|tinyint|bigint|int|integer)\b/i.test(column.type)))return <><span>{t("{count} dígitos",{count:column.precision})}</span>{column.scale!==null&&<small>{t("{count} decimais",{count:column.scale})}</small>}</>;
-  if(column.datetimePrecision!==null)return <>{t("{count} dígitos de fração de segundo",{count:column.datetimePrecision})}</>;
+  if(column.length!==null)return <>{column.length<0?"MAX":column.lengthUnit==="bytes"?size(column.length,"{count} byte","{count} bytes"):size(column.length,"{count} caractere","{count} caracteres")}</>;
+  if(column.precision!==null&&column.precisionRadix===2)return <>{size(column.precision,"{count} bit","{count} bits")}</>;
+  if(column.precision!==null&&(column.precisionRadix===10||/^(?:decimal|numeric|number|smallint|tinyint|bigint|int|integer)\b/i.test(column.type)))return <><span>{size(column.precision,"{count} dígito","{count} dígitos")}</span>{column.scale!==null&&<small>{size(column.scale,"{count} decimal","{count} decimais")}</small>}</>;
+  if(column.datetimePrecision!==null)return <>{size(column.datetimePrecision,"{count} dígito de fração de segundo","{count} dígitos de fração de segundo")}</>;
   return <span className="entity-unknown" title={t("Não informado")}>—</span>;
 }
 function Empty({text="Nenhum item retornado pelo banco."}:{text?:string}) {return <p className="entity-empty">{t(text)}</p>;}
@@ -17,7 +20,7 @@ export function EntityColumns({entity}:{entity:EntityMetadata}) {
   const [filter,setFilter]=useState("");
   const normalized=filter.trim().toLocaleLowerCase(),columns=entity.columns.filter(column=>`${column.name} ${column.type} ${column.comment??""}`.toLocaleLowerCase().includes(normalized));
   return <div className="entity-table-section" data-entity-view="columns">
-    <div className="entity-table-toolbar"><label className="entity-search"><Search size={14} aria-hidden="true"/><input type="search" value={filter} onChange={event=>setFilter(event.target.value)} aria-label={t("Filtrar colunas…")} placeholder={t("Filtrar colunas…")}/></label><span>{entity.columnsKnown?t("{visible} de {total} colunas",{visible:columns.length,total:entity.columns.length}):t("Não informado")}</span></div>
+    <div className="entity-table-toolbar"><label className="entity-search"><Search size={14} aria-hidden="true"/><input type="search" value={filter} onChange={event=>setFilter(event.target.value)} aria-label={t("Filtrar colunas…")} placeholder={t("Filtrar colunas…")}/></label><span>{entity.columnsKnown?translateCount(entity.columns.length,"{visible} de {count} coluna","{visible} de {count} colunas",{visible:columns.length}):t("Não informado")}</span></div>
     <div className="entity-table-scroll">{columns.length?<table className="entity-metadata-table entity-columns-table"><thead><tr><th className="entity-position">#</th><th>{t("Coluna")}</th><th>{t("Tipo")}</th><th>{t("Limite")}</th><th>{t("Aceita nulo")}</th><th>{t("Valor padrão")}</th></tr></thead><tbody>{columns.map((column,index)=><tr key={`${column.name}-${index}`}>
       <td className="entity-position">{column.position}</td><td><div className="entity-column-name"><strong className="entity-code">{column.name}</strong>{column.primary&&<span className="entity-key-badge" title={t("Chave primária")}>PK</span>}{column.foreign&&<span className="entity-key-badge" title={t("Chave estrangeira")}>FK</span>}</div>{column.comment&&<small className="entity-column-comment">{column.comment}</small>}{(column.identity||column.computed||column.inferred)&&<small>{[column.identity?t("Identidade"):"",column.computed?t("Calculada"):"",column.inferred?t("Inferida"):""].filter(Boolean).join(" · ")}</small>}</td>
       <td className="entity-code">{column.type||<span className="entity-unknown">{t("Não informado")}</span>}</td><td className="entity-column-limit"><EntityColumnLimit column={column}/></td><td>{column.nullable===null?<span className="entity-unknown">{t("Não informado")}</span>:t(column.nullable?"Sim":"Não")}</td><td className="entity-code entity-column-default">{column.defaultValue??<span className="entity-unknown">—</span>}</td>
