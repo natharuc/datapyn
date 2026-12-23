@@ -152,6 +152,8 @@ def portuguese_messages(path):
         node = pending.pop()
         if isinstance(node, ast.Compare):
             continue  # Recognizes the message of a database, such as "não existe" in lowered.
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") in {"text", "_refuse"} and len(node.args) == 2:
+            continue  # Has both languages side by side, for the agents that read it outside the interface.
         text = message_text(node)
         if text is not None:
             if " " in text and PORTUGUESE.search(text):
