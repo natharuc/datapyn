@@ -13,5 +13,7 @@ await main(async () => {
   const runtimeArgs = ["--smoke", ...(target ? ["--target", target] : [])];
   const code = await bundleRuntime(runtimeArgs);
   if (code !== 0) return code;
-  return run(process.execPath, [tauriCli(), "build", "--config", "src-tauri/tauri.bundle.conf.json", ...(signedConfig ? ["--config", JSON.stringify(signedConfig)] : []), ...args]);
+  // The Windows installer brings the runtime folder itself: src-tauri/windows/runtime.nsh.
+  const unpacked = process.platform === "win32" ? ["--config", JSON.stringify({ bundle: { externalBin: null } })] : [];
+  return run(process.execPath, [tauriCli(), "build", "--config", "src-tauri/tauri.bundle.conf.json", ...unpacked, ...(signedConfig ? ["--config", JSON.stringify(signedConfig)] : []), ...args]);
 });

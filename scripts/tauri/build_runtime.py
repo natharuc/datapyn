@@ -1,4 +1,4 @@
-"""Build the native Python sidecar expected by Tauri externalBin."""
+"""Build the native Python runtime: a folder on Windows, a Tauri externalBin elsewhere."""
 from __future__ import annotations
 
 import argparse
@@ -57,8 +57,8 @@ def main() -> int:
         "--noconfirm", "--clean", "--distpath", str(output_root / "dist"), "--workpath", str(output_root / "work"),
     ]
     subprocess.run(command, cwd=ROOT, env=env, check=True)
-    suffix = ".exe" if sys.platform == "win32" else ""
-    built = output_root / "dist" / f"datapyn-runtime{suffix}"
+    windows = sys.platform == "win32"
+    built = output_root / "dist" / ("datapyn-runtime/datapyn-runtime.exe" if windows else "datapyn-runtime")
     if args.smoke:
         with tempfile.TemporaryDirectory(prefix="datapyn-frozen-smoke-") as temporary:
             smoke_env = {**env, "DATAPYN_RUNTIME_STATE_PATH": temporary,
@@ -68,7 +68,10 @@ def main() -> int:
             for script in ("smoke_runtime.py", "smoke_parity.py", "smoke_persistence.py", "smoke_distribution.py"):
                 subprocess.run([sys.executable, str(ROOT / "scripts/tauri" / script), "--executable", str(built)],
                                cwd=ROOT, env=smoke_env, check=True)
-    destination = ROOT / "desktop/src-tauri/binaries" / f"datapyn-runtime-{target}{suffix}"
+    if windows:  # The installer and the ZIP take the folder from here.
+        print(f"Runtime: {built.parent}")
+        return 0
+    destination = ROOT / "desktop/src-tauri/binaries" / f"datapyn-runtime-{target}"
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(built, destination)
     print(f"Sidecar: {destination}")

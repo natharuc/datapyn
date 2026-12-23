@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -183,7 +183,7 @@ function archive(command, args, env = process.env) {
   if (result.error || result.status !== 0) throw new Error(`Portable archive failed: ${result.error?.message ?? command}`);
 }
 
-export function stageRelease({ bundleDirectory, nativeDirectory, outputDirectory, version, platform, createPortable = true }) {
+export function stageRelease({ bundleDirectory, nativeDirectory, outputDirectory, version, platform, createPortable = true, runtimeDirectory = join(root, "build/tauri-runtime/x86_64-pc-windows-msvc/dist/datapyn-runtime") }) {
   stableVersion(version);
   if (!RELEASE_PLATFORMS.includes(platform)) throw new Error("Unsupported Tauri release platform.");
   mkdirSync(outputDirectory, { recursive: true });
@@ -203,9 +203,13 @@ export function stageRelease({ bundleDirectory, nativeDirectory, outputDirectory
       const appDirectory = join(temporary, "DataPyn-Tauri");
       mkdirSync(appDirectory);
       if (platform === "windows-x86_64") {
-        for (const name of ["datapyn-desktop.exe", "datapyn-runtime.exe"]) copyFileSync(join(nativeDirectory, name), join(appDirectory, name));
-        writeFileSync(join(appDirectory, "LEIA-ME.txt"), "DataPyn Tauri\r\nExtraia em uma pasta gravável pelo seu usuário e abra datapyn-desktop.exe. Mantenha datapyn-runtime.exe nesta pasta.\r\nPara instalar WebView2, Microsoft ODBC e os atalhos automaticamente, use o instalador -setup.exe desta release.\r\nA primeira atualização do ZIP executa o instalador NSIS assinado nesta mesma pasta e registra sua desinstalação; o caminho do aplicativo é preservado.\r\nDados e atualizações são separados da versão PyQt6.\r\n");
-        archive("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Compress-Archive -LiteralPath $env:DATAPYN_TAURI_ARCHIVE_SOURCE -DestinationPath $env:DATAPYN_TAURI_ARCHIVE_OUTPUT -CompressionLevel Optimal"], { ...process.env, DATAPYN_TAURI_ARCHIVE_SOURCE: appDirectory, DATAPYN_TAURI_ARCHIVE_OUTPUT: resolve(outputDirectory, `${prefix}.zip`) });
+        // The same folders as the installer, which takes this one over in the first update.
+        copyFileSync(join(nativeDirectory, "datapyn-desktop.exe"), join(appDirectory, "datapyn-desktop.exe"));
+        mkdirSync(join(appDirectory, "bin"));
+        copyFileSync(join(nativeDirectory, "datapyn.exe"), join(appDirectory, "bin", "datapyn.exe"));
+        cpSync(runtimeDirectory, join(appDirectory, "datapyn-runtime", version), { recursive: true });
+        writeFileSync(join(appDirectory, "LEIA-ME.txt"), "DataPyn Tauri\r\nExtraia em uma pasta gravável pelo seu usuário e abra datapyn-desktop.exe. Mantenha as pastas bin e datapyn-runtime ao lado dele.\r\nO comando para o terminal e para agentes de IA (MCP) é bin\\datapyn.exe. Ative o acesso em Configurações, MCP.\r\nPara instalar WebView2, Microsoft ODBC e os atalhos automaticamente, use o instalador -setup.exe desta release.\r\nA primeira atualização do ZIP executa o instalador NSIS assinado nesta mesma pasta e registra sua desinstalação; o caminho do aplicativo é preservado.\r\nDados e atualizações são separados da versão PyQt6.\r\n");
+        archive(join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", resolve(outputDirectory, `${prefix}.zip`), "-C", temporary, "DataPyn-Tauri"]);
       } else {
         copyFileSync(join(outputDirectory, signedName), join(appDirectory, "DataPyn-Tauri.AppImage"));
         chmodSync(join(appDirectory, "DataPyn-Tauri.AppImage"), 0o755);

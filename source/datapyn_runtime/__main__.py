@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import multiprocessing
+import os
 import queue
 import sys
 import threading
@@ -62,6 +63,11 @@ class ProtocolWriter:
 
 def main():
     multiprocessing.freeze_support()
+    if sys.argv[1:2] == ["--forget-command"]:  # The Windows uninstaller.
+        from . import agent_command
+        os.environ["DATAPYN_CLI_COMMAND"] = json.dumps(sys.argv[2:])
+        agent_command.remove()
+        return 0
     if sys.argv[1:2] == ["--cli"]:
         from .agent_cli import main as cli_main
         return cli_main(sys.argv[2:])

@@ -56,6 +56,7 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro DATAPYN_INSTALL_RUNTIME
   Push $R0
   ; 1.0.0-1.0.3 used this friendly name as their DPW ProgID. Preserve an existing
   ; UserChoice referring to it and repair its unquoted command during upgrades.
@@ -69,6 +70,7 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  !insertmacro DATAPYN_REMOVE_RUNTIME
   Push $R0
   Push $R1
   ; Clean the old Tauri DPW registration only if this installation owns it.

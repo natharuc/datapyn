@@ -134,6 +134,14 @@ def test_windows_recognizes_the_entry_in_other_spellings(windows, monkeypatch):
     assert registry.values["Path"] == (b"\x00", registry.REG_BINARY)
 
 
+def test_the_uninstaller_takes_the_command_out_of_the_path(windows, monkeypatch):
+    from datapyn_runtime.__main__ import main
+    registry, announced = windows(r"C:\A;C:\Apps\DataPyn Tauri\bin;C:\B", program=r"C:\Outro\datapyn.exe")
+    monkeypatch.setattr(sys, "argv", ["datapyn-runtime", "--forget-command", r"C:\Apps\DataPyn Tauri\bin\datapyn.exe"])
+    assert main() == 0
+    assert registry.values["Path"][0] == r"C:\A;C:\B" and announced == [True]
+
+
 def test_other_systems_get_a_script_that_keeps_the_arguments(unix):
     assert agent_command.status() == {"program": sys.executable, "arguments": ["-c", "import sys; print(sys.argv[1:])"],
                                       "in_terminal": False, "folder": str(unix.parent)}

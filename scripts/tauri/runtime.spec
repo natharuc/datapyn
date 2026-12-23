@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Headless onefile runtime; no Qt frontend or GUI Matplotlib backend."""
+"""Headless runtime; no Qt frontend or GUI Matplotlib backend."""
 from pathlib import Path
 import shutil
 import sys
@@ -97,12 +97,15 @@ analysis = Analysis(
     noarchive=False,
 )
 archive = PYZ(analysis.pure)
+# One file unpacks itself at every start, for about ten seconds. Windows gets a
+# folder instead. The other systems still bundle one file, as Tauri expects.
+UNPACKED = sys.platform == "win32"
 executable = EXE(
     archive,
     analysis.scripts,
-    analysis.binaries,
-    analysis.datas,
+    *([] if UNPACKED else [analysis.binaries, analysis.datas]),
     [],
+    exclude_binaries=UNPACKED,
     name="datapyn-runtime",
     debug=False,
     bootloader_ignore_signals=False,
@@ -110,3 +113,5 @@ executable = EXE(
     upx=False,
     console=True,
 )
+if UNPACKED:
+    COLLECT(executable, analysis.binaries, analysis.datas, strip=False, upx=False, name="datapyn-runtime")

@@ -134,8 +134,10 @@ jobs:
           retention-days: 7
           path: |
             desktop/src-tauri/binaries/datapyn-runtime-*
+            build/tauri-runtime/x86_64-pc-windows-msvc/dist/datapyn-runtime/
+            desktop/src-tauri/target/release/datapyn
+            desktop/src-tauri/target/release/datapyn.exe
             desktop/src-tauri/target/release/datapyn-desktop
             desktop/src-tauri/target/release/datapyn-desktop.exe
             desktop/src-tauri/target/release/datapyn-runtime
-            desktop/src-tauri/target/release/datapyn-runtime.exe
             desktop/src-tauri/target/release/bundle/
