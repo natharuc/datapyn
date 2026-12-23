@@ -86,16 +86,16 @@ mod native {
                 WindowsAndMessaging::{
                     CreateWindowExW, DefWindowProcW, EnableMenuItem, FindWindowExW, GetClientRect,
                     GetForegroundWindow, GetParent, GetSystemMenu, GetWindowPlacement,
-                    GetWindowRect, IsZoomed, PostMessageW, RegisterClassExW, SetWindowPos,
-                    TrackPopupMenu, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, MF_ENABLED, MF_GRAYED,
-                    SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE,
-                    SIZE_MAXIMIZED, SIZE_MINIMIZED, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
+                    GetWindowRect, IsIconic, IsZoomed, PostMessageW, RegisterClassExW,
+                    SetWindowPos, TrackPopupMenu, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, MF_ENABLED,
+                    MF_GRAYED, MINMAXINFO, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE,
+                    SC_SIZE, SIZE_MAXIMIZED, SIZE_MINIMIZED, SWP_FRAMECHANGED, SWP_HIDEWINDOW,
                     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
-                    SWP_SHOWWINDOW, TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOWPLACEMENT, WM_MOVE,
-                    WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
-                    WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
-                    WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_SIZE, WM_SYSCOMMAND,
-                    WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
+                    SWP_SHOWWINDOW, TPM_RETURNCMD, TPM_RIGHTBUTTON, WINDOWPLACEMENT,
+                    WM_GETMINMAXINFO, WM_MOVE, WM_NCACTIVATE, WM_NCDESTROY, WM_NCHITTEST,
+                    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+                    WM_NCMOUSEMOVE, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_SIZE,
+                    WM_SYSCOMMAND, WNDCLASSEXW, WS_CHILD, WS_CLIPSIBLINGS,
                 },
             },
         },
@@ -441,6 +441,16 @@ mod native {
                     ..Default::default()
                 };
                 GetWindowPlacement(frame, &mut placement);
+            }
+            // The host counts the invisible borders of the window as content, which would end up
+            // smaller than the minimum of the configuration.
+            WM_GETMINMAXINFO if IsZoomed(frame) == 0 && IsIconic(frame) == 0 => {
+                let (mut outer, mut client) = (RECT::default(), RECT::default());
+                GetWindowRect(frame, &mut outer);
+                GetClientRect(frame, &mut client);
+                let minimum = &mut (*(lparam as *mut MINMAXINFO)).ptMinTrackSize;
+                minimum.x += outer.right - outer.left - client.right;
+                minimum.y += outer.bottom - outer.top - client.bottom;
             }
             WM_NCACTIVATE => update(|state| state.active = wparam != 0),
             WM_NCDESTROY => {
