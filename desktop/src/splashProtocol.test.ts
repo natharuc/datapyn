@@ -1,5 +1,6 @@
+import {readFileSync} from "node:fs";
 import {describe,expect,it} from "vitest";
-import {acceptStartupSnapshot,INITIAL_STARTUP,startupEditorId,startupPhase,type StartupSnapshot} from "./splashProtocol";
+import {acceptStartupSnapshot,INITIAL_STARTUP,STARTUP_MESSAGES,startupEditorId,startupPhase,startupText,type StartupSnapshot} from "./splashProtocol";
 
 const snapshot=(phase:StartupSnapshot["phase"],attempt=0,message:string=phase):StartupSnapshot=>({phase,attempt,message,version:"1.57.0"});
 
@@ -54,6 +55,25 @@ describe("one restored startup editor",()=>{
   it("allows the workbench to become ready when there is no usable code editor",()=>{
     expect(startupEditorId([])).toBeUndefined();
     expect(startupEditorId([{id:"collapsed",collapsed:true},{id:"note",cell_type:"markdown"},{id:"raw",cell_type:"raw"}])).toBeUndefined();
+  });
+});
+
+describe("startup language",()=>{
+  const read=(path:string)=>readFileSync(new URL(path,import.meta.url),"utf8");
+
+  it("has English for the messages of the interface, the shell and the page",()=>{
+    const shell=[...read("../src-tauri/src/lib.rs").matchAll(/(?:message: |message = |format!\()"([^"]*(?:…|: \{error\}))"/g)].map(([,text])=>text.replace("{error}","os error 5"));
+    const page=[...read("../splash.html").replace(/<(script|svg)[\s\S]*?<\/\1>/g,"").matchAll(/(?:title|aria-label|alt)="([^"]+)"|>\s*([^<>\s][^<>]*?)\s*</g)].map(([,attribute,text])=>attribute ?? text);
+    expect(shell.length).toBeGreaterThan(3);expect(page.length).toBeGreaterThan(12);
+    const unchanged=[...new Set([INITIAL_STARTUP.message,...Object.values(STARTUP_MESSAGES),...shell,...page].filter(text=>startupText(text,"en-US") === text))];
+    expect(unchanged).toEqual(["DataPyn","DESKTOP","Interface","Editor","↗"]);
+  });
+
+  it("keeps technical details, unknown messages and the Portuguese text",()=>{
+    expect(startupText("Não foi possível abrir a janela principal: os error 5","en-US")).toBe("The main window could not be opened: os error 5");
+    expect(startupText("Tentar novamente ","en-US")).toBe("Try again ");
+    expect(startupText("The Python environment could not be started. details","en-US")).toBe("The Python environment could not be started. details");
+    expect(startupText(STARTUP_MESSAGES.workspace,"pt-BR")).toBe("Restaurando suas análises…");
   });
 });
 

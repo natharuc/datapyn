@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,useSyncExternalStore} from "react";
 import {isTauri} from "@tauri-apps/api/core";
 import {getStartupSnapshot,publishStartup,subscribeStartup} from "./startupBridge";
 import {startupPhase} from "./splashProtocol";
+import {translate} from "./i18n";
 
 interface Readiness {runtime:"connecting"|"ready"|"unavailable";runtimeError:string;profileError:string;profile:boolean;layout:boolean;editor:boolean;files:boolean;onRetry:()=>void}
 export function useStartupSplash(input:Readiness){
@@ -13,7 +14,7 @@ export function useStartupSplash(input:Readiness){
   const error=input.profileError ? `Não foi possível restaurar seu workspace. ${input.profileError}` : `Não foi possível iniciar o ambiente Python. ${input.runtimeError}`;
   useEffect(()=>{
     if(snapshot.attempt !== handledAttempt || snapshot.phase === "error" || snapshot.phase === "ready")return;
-    void publishStartup(phase,phase === "error" ? error : undefined).catch(()=>{});
+    void publishStartup(phase,phase === "error" ? translate(error) : undefined).catch(()=>{});
   },[phase,error,snapshot.attempt,snapshot.phase,handledAttempt]);
   return isTauri() && snapshot.phase !== "ready";
 }
