@@ -122,7 +122,7 @@ export function ChartPanel({ sessionId, result, view, initialConfig, title, onCo
       </div>
     </header>
     <aside className="chart-settings" aria-label={t("Configuração do gráfico")} hidden={!settingsOpen}>
-      <div className="chart-settings-heading"><span>{t("DADOS E VISUAL")}</span><button aria-label={t("Fechar configuração")} onClick={() => setSettingsOpen(false)}><X size={13}/></button></div>
+      <div className="chart-settings-heading"><span>{t("Dados e visual")}</span><button aria-label={t("Fechar configuração")} onClick={() => setSettingsOpen(false)}><X size={13}/></button></div>
       <div className="chart-type-picker" role="group" aria-label={t("Tipo de gráfico")}>{chartTypes.map(([type, label, Icon]) => <button key={type} disabled={exporting} aria-pressed={config.type === type} className={config.type === type ? "chart-active" : ""} onClick={() => update("type", type)}><Icon size={18}/><span>{t(label)}</span></button>)}</div>
       <fieldset className="chart-section"><legend>{t("Fonte e eixos")}</legend>
         {availableResults && onSourceChange && <label>{t("DataFrame")}<select value={result.variable_name} disabled={exporting} onChange={e => onSourceChange(e.target.value)}>{availableResults.map(item => <option key={item.variable_name} value={item.variable_name}>{item.variable_name}{item.result_id ? ` · ${item.row_count.toLocaleString(locale)}` : ""}</option>)}</select></label>}

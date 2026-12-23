@@ -142,8 +142,18 @@ test("release audits locked dependencies before building signed installers", () 
   const build = workflow.indexOf("- name: Build signed installers and frozen runtime");
   assert(install >= 0 && install < audit && audit < build);
   const auditStep = workflow.slice(audit, workflow.indexOf("      - name:", audit + 1));
-  assert.match(auditStep, /run: uv run pip-audit\s*$/);
-  assert.doesNotMatch(auditStep, /continue-on-error|ignore-vuln/);
+  assert.doesNotMatch(auditStep, /continue-on-error/);
+});
+
+test("the audit skips only the Pillow advisory that has no fixed release", () => {
+  const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+  // CVE-2026-137940 crashes ImageMath, which neither the application nor its dependencies call.
+  // Another Pillow in the lock fails this test: remove the exception from both workflows then.
+  const affected = /name = "pillow"\r?\nversion = "13\.0\.0"/.test(read("uv.lock"));
+  for (const workflow of ["tauri-release.yml", "tests.yml"]) {
+    const commands = [...read(`.github/workflows/${workflow}`).matchAll(/run: (uv run pip-audit.*)/g)].map(match => match[1].trim());
+    assert.deepEqual(commands, [`uv run pip-audit${affected ? " --ignore-vuln CVE-2026-137940" : ""}`], workflow);
+  }
 });
 
 test("tag verification checks only Tauri versions and its isolated application identity", t => {

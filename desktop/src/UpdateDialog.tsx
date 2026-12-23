@@ -14,7 +14,7 @@ export function UpdateDialog({ controller, onClose, beforeInstall }: { controlle
   const ratio = state.total ? Math.min(1, state.downloaded / state.total) : undefined;
   const size = (bytes: number) => `${(bytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
   return <Modal title={t("Atualizações do DataPyn")} onClose={() => { if (!locked) onClose(); }} className="update-dialog">
-    <div className="update-identity"><div><strong>DataPyn Tauri</strong><p>{t("Canal estável")}</p></div><span className="update-version">{state.configuration?.current_version || "—"}</span></div>
+    <div className="update-identity"><div><strong>DataPyn</strong><p>{t("Canal estável")}</p></div><span className="update-version">{state.configuration?.current_version || "—"}</span></div>
     <div className="update-content" aria-live="polite">
       {state.phase === "loading" && <p className="update-status"><LoaderCircle className="spin" size={17} />{t("Carregando configuração…")}</p>}
       {state.phase === "unavailable" && <><h3>{t("Atualizador indisponível neste build")}</h3><p>{t(state.configuration?.reason || "Não foi possível consultar a configuração de atualização.")}</p></>}

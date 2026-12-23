@@ -5,6 +5,7 @@ mod notification_activator;
 mod notification_identity;
 mod runtime;
 mod updater_channel;
+mod window_frame;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -622,8 +623,12 @@ pub fn run() {
                 .iter()
                 .find(|config| config.label == "main")
                 .ok_or("Main window configuration is unavailable")?;
-            let main = tauri::WebviewWindowBuilder::from_config(app, config)?
-                .visible(false)
+            let main = tauri::WebviewWindowBuilder::from_config(app, config)?.visible(false);
+            #[cfg(windows)]
+            let main = main
+                .decorations(false)
+                .initialization_script(window_frame::PAGE_SCRIPT);
+            let main = main
                 .initialization_script_for_all_frames(WEBVIEW_CONTEXT_MENU_SCRIPT)
                 .on_new_window(move |url, features| {
                     if !local_popout(&url, origin.as_ref()) {
@@ -656,6 +661,8 @@ pub fn run() {
                     .build()
                     {
                         Ok(window) => {
+                            #[cfg(windows)]
+                            window_frame::paint(&window);
                             if let Err(error) = disable_browser_actions(&window) {
                                 let _ = window.close();
                                 let _ = handle.emit("datapyn-popout-error", error);
@@ -679,6 +686,11 @@ pub fn run() {
                 })
                 .build()?;
             disable_browser_actions(&main).map_err(std::io::Error::other)?;
+            #[cfg(windows)]
+            if let Err(error) = window_frame::attach(&main) {
+                // The painted buttons still answer clicks on the page, only without the snap layouts.
+                eprintln!("DataPyn title bar: {error}");
+            }
             // A closed preview process cannot route old immutable toast targets.
             app.state::<execution_notifications::NativeNotifications>().initialize(app.handle());
             Ok(())
@@ -693,6 +705,8 @@ pub fn run() {
             splash_exit,
             popout_layout,
             close_popout,
+            window_frame::title_bar_controls,
+            window_frame::title_bar_press,
             execution_notifications::execution_notification_show,
             execution_notifications::execution_notification_take_pending,
             execution_notifications::execution_notification_ack,

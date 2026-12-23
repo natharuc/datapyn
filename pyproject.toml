@@ -45,7 +45,7 @@ dependencies = [
     "azure-identity>=1.17.0",
     # Code Formatting
     "ruff>=0.15.0",
-    "sqlparse>=0.6.0",
+    "sqlparse>=0.6.1",
     "sqlglot>=30.0.0",
     # Charts
     "matplotlib>=3.10.0",

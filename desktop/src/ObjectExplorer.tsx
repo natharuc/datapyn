@@ -63,7 +63,7 @@ export function ObjectExplorer({ sessionId, blockId, scopeInherited, automaticTr
   useEffect(()=>{if(previousRefresh.current!==refresh){previousRefresh.current=refresh;if(connected)void refreshTree();}},[refresh]);
   useEffect(() => { const target = viewport.current; if (!target) return; const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height)); observer.observe(target); return () => observer.disconnect(); }, []);
   const rows = useMemo(() => explorerRows(roots, children, expanded, query), [roots, children, expanded, query]);
-  const rowHeight = 29, first = Math.max(0, Math.floor(scroll / rowHeight) - 6), end = Math.min(rows.length, Math.ceil((scroll + height) / rowHeight) + 6);
+  const rowHeight = 32, first = Math.max(0, Math.floor(scroll / rowHeight) - 6), end = Math.min(rows.length, Math.ceil((scroll + height) / rowHeight) + 6);
   function toggle(node: ExplorerNode) {
     if (!node.has_children||loading.has("$root")) return;
     const opening = !expanded.has(node.id);

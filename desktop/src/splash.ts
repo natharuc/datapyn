@@ -4,9 +4,9 @@ import {loadPreferences} from "./preferences";
 import {acceptStartupSnapshot,INITIAL_STARTUP,STARTUP_MESSAGES,STARTUP_PHASES,startupText,type StartupPhase,type StartupSnapshot} from "./splashProtocol";
 
 const shell=document.querySelector<HTMLElement>(".splash")!;
-const status=document.getElementById("status")!,version=document.getElementById("version")!,detail=document.getElementById("detail")!;
+const status=document.getElementById("status")!,version=document.getElementById("version")!;
 const retry=document.getElementById("retry") as HTMLButtonElement;
-const actions=document.getElementById("error-actions")!;
+const actions=document.getElementById("error-actions")!,progress=document.getElementById("progress")!;
 const {locale}=loadPreferences(),t=(message:string)=>startupText(message,locale);
 // splash.html is written in Portuguese.
 if(locale !== "pt-BR"){
@@ -19,12 +19,12 @@ function render(incoming:StartupSnapshot){
   snapshot=acceptStartupSnapshot(snapshot,incoming);
   shell.dataset.phase=snapshot.phase;
   status.textContent=t(snapshot.message);
-  version.textContent=snapshot.version ? `v${snapshot.version}` : "DESKTOP";
+  version.textContent=snapshot.version;
   actions.hidden=snapshot.phase !== "error";
   retry.disabled=false;
-  detail.textContent=snapshot.phase === "error" ? t("Tente novamente ou feche o aplicativo.") : "";
-  const index=STARTUP_PHASES.indexOf(snapshot.phase as Exclude<StartupPhase,"error">);
-  shell.querySelectorAll<HTMLElement>("[data-step]").forEach((step,i)=>{step.classList.toggle("complete",i < index);step.classList.toggle("current",i === index);});
+  // Only completed steps fill the bar; the last phase, "ready", completes it.
+  const step=Math.max(0,STARTUP_PHASES.indexOf(snapshot.phase as Exclude<StartupPhase,"error">));
+  progress.style.setProperty("--step",String(step));progress.setAttribute("aria-valuenow",String(step));
 }
 async function exit(){if(isTauri())await invoke("splash_exit");}
 document.getElementById("exit")!.addEventListener("click",()=>void exit().catch(()=>{status.textContent=t("Não foi possível encerrar. Use Alt+F4 para fechar o aplicativo.");}));

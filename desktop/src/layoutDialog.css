@@ -1,4 +1,20 @@
-.layout-dialog{width:min(55.8333rem,94vw);max-height:92vh;display:flex;flex-direction:column}.layout-intro{display:flex;gap:13px;padding:20px 22px 17px;color:var(--blue-light);flex:none}.layout-intro p{margin:0 0 6px;color:var(--fg,#dce5f3);font-size:1.1667rem;font-weight:500}.layout-intro small{display:block;line-height:1.6;color:var(--muted);max-width:510px;font-size:.9167rem}.layout-panels{overflow:auto;padding:0 22px;flex:1;min-height:0}.layout-panel-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--border-muted)}.layout-panel-row label{display:flex;align-items:center;gap:11px;min-width:0;flex:1;cursor:pointer}.layout-panel-row input{margin:0;width:14px;height:14px;flex:none}.layout-panel-row strong{font-weight:500;display:block;font-size:1rem}.layout-panel-row small{display:block;color:var(--muted);font-size:.9167rem;margin-top:3px}.layout-panel-actions{display:flex;align-items:center;gap:6px;flex:none}.layout-panel-actions select{font-size:.9167rem;padding:6px 7px;width:136px}.layout-panel-actions .icon-button{width:27px;height:27px;padding:0}.layout-restore{padding:15px 22px 8px;display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--border-muted);flex:none}.layout-restore button{display:flex;align-items:center;gap:8px;text-align:left;padding:7px 8px;border-radius:4px;font-size:.9167rem;color:var(--muted)}.layout-restore button:hover{color:inherit}.layout-restore kbd{margin-left:auto;font-size:.8333rem}.layout-save-note{margin:5px 30px 15px;font-size:.9167rem;color:var(--dim)}.layout-error{color:var(--warning);padding:0 22px;margin:0 0 12px;font-size:.9167rem}.layout-dialog .modal-footer button{display:flex;align-items:center;gap:6px}.layout-dialog .modal-footer{flex:none;padding:13px 22px;border-top:1px solid var(--border)}
-@media(max-width:520px){.layout-panel-actions select{width:100px}.layout-panel-row{gap:6px}.layout-panel-row small{display:none}.layout-panel-actions{gap:1px}.layout-intro,.layout-restore{padding-left:16px;padding-right:16px}.layout-panels{padding:0 16px}.layout-restore kbd{font-size:.8333rem}}
-:root[data-theme=light] .layout-intro p{color:var(--muted)}
-.layout-intro{display:block}.layout-intro>summary{cursor:pointer;color:var(--muted);font-size:1rem}.layout-intro>p{margin:10px 0 0;color:var(--muted);font-size:1rem;line-height:1.5}
+.layout-dialog{display:flex;flex-direction:column;width:min(60rem,94vw);max-height:92vh}
+.layout-intro{flex:none;padding:2px 24px 14px}
+.layout-intro>summary{color:var(--muted);font-size:var(--text-l);cursor:pointer}
+.layout-intro>p{margin:10px 0 0;color:var(--muted);font-size:var(--text-l);line-height:1.55}
+.layout-panels{flex:1;min-height:0;padding:0 24px;overflow:auto}
+.layout-panel-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:7px 0}
+.layout-panel-row label{display:flex;align-items:center;flex:1;gap:12px;min-width:0;cursor:pointer}
+.layout-panel-row input{flex:none;margin:0}
+.layout-panel-row strong{display:block;font-size:var(--text-l);font-weight:500}
+.layout-panel-row small{display:block;margin-top:1px;color:var(--muted);font-size:var(--text-m)}
+.layout-panel-actions{display:flex;align-items:center;flex:none;gap:6px}
+.layout-panel-actions select{width:150px;padding:6px 10px}
+.layout-restore{display:flex;flex:none;flex-direction:column;gap:2px;padding:12px 16px 4px}
+.layout-restore button{display:flex;align-items:center;gap:9px;padding:9px 8px;font-size:var(--text-l);text-align:left}
+.layout-restore kbd{margin-left:auto;font-size:var(--text-m)}
+.layout-save-note{margin:6px 24px 0;color:var(--dim)}
+.layout-error{margin:0 0 12px;padding:0 24px;color:var(--warning)}
+.layout-dialog .modal-footer{flex:none}
+.layout-dialog .modal-footer button{display:flex;align-items:center;gap:7px}
+@media(max-width:520px){.layout-panel-actions select{width:110px}.layout-panel-row{gap:6px}.layout-panel-row small{display:none}.layout-panel-actions{gap:1px}.layout-intro,.layout-panels{padding-right:16px;padding-left:16px}.layout-restore{padding-right:8px;padding-left:8px}}

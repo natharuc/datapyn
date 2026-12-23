@@ -1,3 +1,16 @@
-.grid-selection-status{flex-shrink:0;min-height:20px;padding:3px 10px;font-size:.9167rem;line-height:14px;color:var(--muted,#899bb6);border-top:1px solid var(--border,#243047);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grid-settings-modal{width:min(35.8333rem,90vw)!important;max-height:85vh;overflow:auto}.grid-settings-body{padding:4px 18px 16px;display:flex;flex-direction:column;gap:12px}.grid-settings-body>p{font-size:.9167rem;line-height:1.5;color:var(--muted,#899bb6);margin:0}.grid-settings-body label{display:flex;flex-direction:column;gap:6px;font-size:1rem}.grid-settings-body input,.grid-settings-body select{min-width:0;box-sizing:border-box;padding:8px;border:1px solid var(--border,#27354b);border-radius:4px;background:var(--bg,#0e1522);color:inherit;font:inherit}.grid-settings-body input:focus,.grid-settings-body select:focus{outline:1px solid var(--focus)}.grid-format-affixes{display:flex;gap:10px}.grid-format-affixes>label{min-width:0;flex:1}.grid-settings-modal footer{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--border,#27354b)}.grid-settings-modal button{font:inherit;cursor:pointer}.grid-modal-action,.grid-modal-actions button,.grid-settings-modal footer button{padding:7px 10px;border:1px solid var(--border,#334966);border-radius:4px;background:var(--panel,#1e2d46);color:inherit}.grid-settings-body hr{width:100%;border:0;border-top:1px solid var(--border,#27354b);margin:2px 0}.grid-modal-actions{display:flex;gap:8px;justify-content:flex-end}
-.grid-filter-chips{display:flex;gap:3px;min-width:0;max-width:30rem;overflow:auto;scrollbar-width:thin;flex-shrink:1}.grid-filter-chip{display:flex;align-items:center;flex-shrink:0;border:1px solid var(--border,#243047);border-radius:4px}.grid-filter-chip>button{white-space:nowrap;max-width:20rem;overflow:hidden;text-overflow:ellipsis}.grid-filter-chip>button+button{padding-left:2px;padding-right:4px;flex-shrink:0}
-.grid-filter-chip>button:first-child{justify-content:flex-start}.grid-filter-chip>button:last-child{max-width:none}
+.grid-selection-status{flex-shrink:0;min-height:26px;padding:5px 14px;overflow:hidden;color:var(--muted);font-size:var(--text-s);line-height:16px;text-overflow:ellipsis;white-space:nowrap}
+.grid-settings-modal{width:min(38rem,90vw)!important;max-height:85vh;overflow:auto}
+.grid-settings-body{display:flex;flex-direction:column;gap:14px;padding:6px 24px 8px;font-size:var(--text-l)}
+.grid-settings-body>p{margin:0;color:var(--muted);font-size:var(--text-m);line-height:1.5}
+.grid-settings-body label{display:flex;flex-direction:column;gap:6px}
+.grid-settings-body input,.grid-settings-body select{padding:8px 10px}
+.grid-settings-body hr{width:100%;margin:2px 0;border:0;border-top:1px solid var(--border-muted)}
+.grid-format-affixes{display:flex;gap:12px}
+.grid-format-affixes>label{flex:1;min-width:0}
+.grid-settings-modal footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 24px 20px}
+.grid-modal-action,.grid-settings-modal footer button{min-height:34px;padding:6px 16px;border-color:var(--border);font-weight:500}
+.grid-filter-chips{display:flex;flex-shrink:1;gap:4px;min-width:0;max-width:30rem;overflow:auto;scrollbar-width:thin}
+.grid-filter-chip{display:flex;align-items:center;flex-shrink:0;border-radius:var(--radius);background:var(--selected);color:var(--text)}
+.grid-filter-chip>button{max-width:20rem;overflow:hidden;color:inherit;text-overflow:ellipsis;white-space:nowrap}
+.grid-filter-chip>button:first-child{justify-content:flex-start}
+.grid-filter-chip>button+button{flex-shrink:0;max-width:none;padding-right:6px;padding-left:2px}

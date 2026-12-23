@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { ChevronDown, Database, Filter, Folder, GripVertical, LoaderCircle, MoreHorizontal, Play, Plus, RefreshCw, Search, Star } from "lucide-react";
+import { AlertTriangle, ChevronDown, Database, Filter, Folder, GripVertical, LoaderCircle, MoreHorizontal, Play, Plus, RefreshCw, Search, Star } from "lucide-react";
 import { AgentIcon } from "../src/AgentIcon";
 import { SessionConnectionStatus } from "../src/SessionConnectionStatus";
 import "dockview-react/dist/styles/dockview.css";
@@ -32,8 +32,8 @@ function BlockHeaderPreview({ language="sql",longScope=false }: {language?:"sql"
 function ThemeFixture() {
   const retry=()=>{const browser=window as Window & {sessionConnectionRetryCount?:number};browser.sessionConnectionRetryCount=(browser.sessionConnectionRetryCount??0)+1;};
   return <main id="theme-fixture">
-    <div className="app-header"><span className="brand"><span>DataPyn</span></span><div className="app-menu"><button>Abrir</button><button>Configurações</button><button>Exibir</button></div></div>
-    <div className="session-bar"><div className="session-tab"><button role="tab"><span>Análise 1</span></button></div><div className="session-tab active"><button role="tab"><span>Análise 2</span></button></div></div>
+    <div className="window-top"><header className="app-header"><div className="brand"><span className="brand-symbol"/><span>DataPyn</span></div><nav className="app-menu"><button>Abrir</button><button>Configurações</button><button>Exibir</button></nav></header>
+    <div className="session-bar"><div className="session-tab"><button role="tab"><span>Análise 1</span></button></div><div className="session-tab active"><button role="tab"><span>Análise 2</span></button></div></div></div>
     <div className="workspace-toolbar"><button className="connection-button"><Database size={14}/><span>GREEN</span><ChevronDown size={12}/></button><button className="primary-button run-button">Executar <kbd>F5</kbd></button><button className="text-button">Executar tudo</button></div>
     <div id="connection-preparing" className="connection-status-preview" data-phase="preparing"><SessionConnectionStatus state={{phase:"preparing",name:"MAG PRD DATABRICKS"}}/></div>
     <div id="connection-connecting" className="connection-status-preview" data-phase="connecting"><SessionConnectionStatus state={{phase:"connecting",name:"MAG PRD DATABRICKS financeiro_movimentos_producao"}}/></div>
@@ -60,15 +60,15 @@ function ThemeFixture() {
     <div className="code-block sql"><BlockHeaderPreview longScope/><pre className="preview-code">SELECT * FROM movimento</pre></div>
     <div className="code-block python"><BlockHeaderPreview language="python"/><pre className="preview-code">df.head()</pre></div>
     <div className="add-block-row"><button><Plus size={12}/>SQL</button><button><Plus size={12}/>Python</button></div>
-    <section className="results-panel"><div className="bottom-tabs"><button className="active">Resultados</button><button>Saída</button></div><div className="result-tabs"><button className="active">df <span>14.769</span></button><button>clientes</button></div><div className="grid-toolbar"><span className="result-meta">14.769 linhas / 29 colunas</span><label className="grid-filter"><Filter size={12}/><input aria-label="Filtrar resultados" placeholder="Filtrar valores…"/></label><button className="text-button">Copiar</button></div></section>
+    <section className="results-panel"><div className="result-tabs"><button className="active">df <span>14.769</span></button><button>clientes</button></div><div className="grid-toolbar"><span className="result-meta">14.769 linhas / 29 colunas</span><label className="grid-filter"><Filter size={12}/><input aria-label="Filtrar resultados" placeholder="Filtrar valores…"/></label><button className="text-button">Copiar</button></div></section>
     <section className="datapyn-dock dockview-theme-light preview-dock"><div className="dv-groupview dv-active-group"><div className="dv-tabs-and-actions-container"><div className="dv-tabs-container"><div className="dv-tab dv-active-tab">Análise</div><div className="dv-tab dv-inactive-tab">Conexões</div></div></div></div></section>
     <div className="preview-grid">
-      <section className="preview-panel modal connection-dialog"><header className="modal-header"><h2>Conexão</h2></header><form><div className="driver-options"><button type="button" className="selected">MySQL</button><button type="button">PostgreSQL</button><button type="button">Databricks</button></div><label className="field">Servidor<input placeholder="localhost"/></label><p className="field-note">Banco e schema selecionados.</p><footer className="modal-footer"><button className="secondary-button" type="button">Cancelar</button><button className="primary-button" type="button">Salvar</button></footer></form></section>
+      <section className="preview-panel modal connection-dialog"><header className="modal-header"><h2>Conexão</h2></header><form><details open><summary>Colar connection string</summary></details><label className="field">Tipo do banco<select defaultValue="mysql"><option value="mysql">MySQL</option></select></label><label className="field">Servidor<input placeholder="localhost"/></label><p className="field-note">Banco e schema selecionados.</p><footer className="modal-footer"><button className="secondary-button" type="button">Cancelar</button><button className="primary-button" type="button">Salvar</button></footer></form></section>
       <section className="preview-panel block-scope-popover"><div className="block-scope-search"><Search size={13}/><input role="combobox" aria-label="Pesquisar banco" placeholder="Pesquisar banco"/><button><RefreshCw size={13}/></button></div><div className="block-scope-option active current">green</div><div className="block-scope-option">analytics</div><div className="block-scope-message">2 bancos</div></section>
       <section className="preview-panel pynia-panel"><header className="pynia-header"><AgentIcon agentId="codex"/><strong>Pynia</strong><small>Codex</small></header><div className="pynia-messages"><div className="pynia-message user">Analisar o resultado</div><div className="pynia-message"><div className="pynia-markdown"><p>Resultado da consulta.</p><pre><code>df.head()</code></pre></div></div></div><div className="pynia-composer"><textarea aria-label="Mensagem" placeholder="Mensagem"/><div className="pynia-composer-controls"><button className="secondary-button">Enviar</button></div></div></section>
       <section className="preview-panel modal pynia-agent-settings"><header className="modal-header"><h2>Agentes Pynia</h2></header><div className="pynia-agent-list">{[["claude","Claude"],["cursor","Cursor"],["copilot","GitHub Copilot"],["codex","Codex"]].map(([id,label])=><section key={id}><header><AgentIcon agentId={id} label={label}/><strong>{label}</strong><small>Pronto</small></header><p>Instalação disponível.</p><div><button className="secondary-button">Instalar / atualizar</button><button className="primary-button">Usar agente</button></div></section>)}</div></section>
     </div>
-    <footer className="statusbar"><span className="status-runtime ready"><span className="connection-dot"/>Runtime conectado</span><span className="status-message">Pronto</span></footer>
+    <footer className="statusbar"><span className="status-runtime starting"><AlertTriangle size={14}/>Runtime offline</span><span className="status-message">Pronto</span></footer>
   </main>;
 }
 

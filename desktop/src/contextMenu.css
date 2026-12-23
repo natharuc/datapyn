@@ -1,9 +1,13 @@
-.datapyn-context-menu{position:fixed;z-index:1200;box-sizing:border-box;width:max-content;min-width:min(190px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:4px;background:var(--panel);color:inherit;border:1px solid var(--border);border-radius:4px;box-shadow:0 4px 14px var(--shadow-color);font-size:1rem;outline:none}
-.datapyn-context-menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:29px;padding:5px 9px;border:0;border-radius:2px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.datapyn-context-menu{position:fixed;z-index:1200;box-sizing:border-box;width:max-content;min-width:min(210px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:6px;background:var(--card);color:var(--text);border:0;border-radius:6px;box-shadow:0 0 0 1px var(--border),0 14px 40px var(--shadow-strong);font-size:var(--text-l);outline:none}
+:root[data-theme=light] .datapyn-context-menu{background:var(--panel)}
+.datapyn-context-menu button{display:flex;align-items:center;gap:11px;width:100%;min-height:32px;padding:6px 12px;border:0;border-radius:var(--radius);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .datapyn-context-menu button>svg{flex-shrink:0;color:var(--muted)}
-.context-menu-mark{width:13px;flex:none}
+.context-menu-mark{width:14px;flex:none}
 .datapyn-context-menu button>span{min-width:0;flex:1;overflow-wrap:anywhere}
-.datapyn-context-menu button:not(:disabled):hover,.datapyn-context-menu button:not(:disabled):focus{outline:none;background:var(--card)}
+.datapyn-context-menu button.danger,.datapyn-context-menu button.danger>svg{color:var(--danger)}
+.datapyn-context-menu button:focus{outline:none}
+.datapyn-context-menu button:not(:disabled):is(:hover,:focus-visible){background:var(--blue);color:var(--on-accent)}
+.datapyn-context-menu button.danger:not(:disabled):is(:hover,:focus-visible){background:var(--danger-solid)}
+.datapyn-context-menu button:not(:disabled):is(:hover,:focus-visible)>svg{color:inherit}
 .datapyn-context-menu button:disabled{opacity:.45;cursor:default}
-.datapyn-context-menu button.danger,.datapyn-context-menu button.danger>svg{color:var(--danger,#c96a6a)}
-.context-menu-separator{height:1px;margin:4px 5px;background:var(--border)}
+.context-menu-separator{height:1px;margin:6px 12px;background:var(--border)}

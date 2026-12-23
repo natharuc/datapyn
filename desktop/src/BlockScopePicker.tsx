@@ -11,6 +11,8 @@ import { databaseCapabilities, type DatabaseCapabilities } from "./databaseCapab
 import type { ExplorerContext } from "./explorer";
 import "./blockScopePicker.css";
 
+const ROW_HEIGHT = 32;
+
 export interface BlockScopePickerProps {
   sessionId: string;
   blockId?: string;
@@ -82,14 +84,14 @@ export function BlockScopePicker({ sessionId, blockId, scopeInherited, automatic
     </span> : <button type="button" className="block-scope-trigger" disabled={disabled || !connected || selecting}
       aria-label={t("Selecionar {label}", { label: databaseLabel })} aria-haspopup="listbox" aria-expanded={popover?.field === "database"}
       title={`${databaseLabel}: ${database || t("Padrão")}`} onClick={event => trigger("database", event)}>
-      <span className="block-scope-label">{databaseLabel}</span><span className="block-scope-value">{database || t("Padrão")}</span><ChevronDown size={11} />
+      <span className="block-scope-label">{databaseLabel}</span><span className="block-scope-value">{database || t("Padrão")}</span><ChevronDown size={14} />
     </button>}
     {showSchema && <button type="button" className="block-scope-trigger" disabled={disabled || !connected || selecting}
       aria-label={t("Selecionar schema")} aria-haspopup="listbox" aria-expanded={popover?.field === "schema"}
       title={`${t("Schema")}: ${schemaLabel}`} onClick={event => trigger("schema", event)}>
-      <span className="block-scope-label">{t("Schema")}</span><span className="block-scope-value">{schemaLabel}</span><ChevronDown size={11} />
+      <span className="block-scope-label">{t("Schema")}</span><span className="block-scope-value">{schemaLabel}</span><ChevronDown size={14} />
     </button>}
-    {levels.includes("container") && <button type="button" className="block-scope-trigger" disabled={disabled || !connected || selecting} aria-label={t("Selecionar container")} aria-haspopup="listbox" aria-expanded={popover?.field === "container"} title={`Container: ${container || t("Padrão")}`} onClick={event=>trigger("container",event)}><span className="block-scope-label">Container</span><span className="block-scope-value">{container || t("Padrão")}</span><ChevronDown size={11}/></button>}
+    {levels.includes("container") && <button type="button" className="block-scope-trigger" disabled={disabled || !connected || selecting} aria-label={t("Selecionar container")} aria-haspopup="listbox" aria-expanded={popover?.field === "container"} title={`Container: ${container || t("Padrão")}`} onClick={event=>trigger("container",event)}><span className="block-scope-label">Container</span><span className="block-scope-value">{container || t("Padrão")}</span><ChevronDown size={14} /></button>}
     {popover && <ScopeSearchPopover key={`${popover.field}:${sessionId}:${connectionId}`} host={popover}
       scope={scope} label={popover.field === "database" ? databaseLabel : popover.field === "container" ? "Container" : t("Schema")}
       current={popover.field === "database" ? database : popover.field === "container" ? container : schema} onSelect={value => void select(value, popover.field)}
@@ -108,7 +110,7 @@ function ScopeSearchPopover({ host, scope, label, current, onSelect, onClose }: 
   const requestVersion = useRef(0), onCloseRef = useRef(onClose), restoreFocus = useRef(true); onCloseRef.current = onClose;
   const id = useId().replace(/:/g, ""), listId = `block-scope-list-${id}`;
   const options = useMemo(() => filterScopeOptions(result?.options ?? [], query), [result, query]);
-  const { first, end } = scopeListWindow(options.length, scroll, height);
+  const { first, end } = scopeListWindow(options.length, scroll, height, ROW_HEIGHT);
   async function load(force = false) {
     const revision = ++requestVersion.current;
     setLoading(true); setError("");
@@ -170,14 +172,14 @@ function ScopeSearchPopover({ host, scope, label, current, onSelect, onClose }: 
   useEffect(() => {
     const selected = options.findIndex(option => option.name === current);
     setActive(selected >= 0 ? selected : options.length ? 0 : -1);
-    if (viewport.current) viewport.current.scrollTop = selected >= 0 ? selected * 28 : 0;
+    if (viewport.current) viewport.current.scrollTop = selected >= 0 ? selected * ROW_HEIGHT : 0;
   }, [options, current]);
   function move(index: number) {
     setActive(index);
     const view = viewport.current;
     if (!view || index < 0) return;
-    if (index * 28 < view.scrollTop) view.scrollTop = index * 28;
-    else if ((index + 1) * 28 > view.scrollTop + view.clientHeight) view.scrollTop = (index + 1) * 28 - view.clientHeight;
+    if (index * ROW_HEIGHT < view.scrollTop) view.scrollTop = index * ROW_HEIGHT;
+    else if ((index + 1) * ROW_HEIGHT > view.scrollTop + view.clientHeight) view.scrollTop = (index + 1) * ROW_HEIGHT - view.clientHeight;
   }
   return createPortal(<div className="block-scope-popover" ref={panel} style={position}
     onClick={event => event.stopPropagation()} onKeyDown={event => {
@@ -194,24 +196,24 @@ function ScopeSearchPopover({ host, scope, label, current, onSelect, onClose }: 
         }
       }
     }}>
-    <div className="block-scope-search"><Search size={13} /><input ref={search} role="combobox"
+    <div className="block-scope-search"><Search size={16} /><input ref={search} role="combobox"
       aria-label={t("Pesquisar {label}", { label })} aria-autocomplete="list" aria-expanded="true" aria-controls={listId}
       aria-activedescendant={active >= first && active < end ? `${listId}-${active}` : undefined}
       placeholder={t("Pesquisar {label}…", { label: label.toLocaleLowerCase() })} value={query} onChange={event => setQuery(event.target.value)} />
       <button type="button" className="icon-button" title={t("Atualizar metadados")} aria-label={t("Atualizar metadados")}
-        disabled={loading} onClick={() => void load(true)}><RefreshCw size={13} /></button>
+        disabled={loading} onClick={() => void load(true)}><RefreshCw size={16} /></button>
     </div>
     {loading && <div className="block-scope-message" role="status"><LoaderCircle size={13} className="spin" />{t("Carregando…")}</div>}
     {error && <div className="block-scope-error" role="alert">{t(error)}<button type="button" onClick={() => void load(true)}>{t("Tentar novamente")}</button></div>}
     <div className="block-scope-list" ref={viewport} id={listId} role="listbox" aria-label={label} aria-busy={loading}
-      onScroll={event => setScroll(event.currentTarget.scrollTop)} style={{ height: Math.min(224, options.length * 28) }}>
-      <div style={{ height: options.length * 28, position: "relative" }}>
+      onScroll={event => setScroll(event.currentTarget.scrollTop)} style={{ height: Math.min(8 * ROW_HEIGHT, options.length * ROW_HEIGHT) }}>
+      <div style={{ height: options.length * ROW_HEIGHT, position: "relative" }}>
         {options.slice(first, end).map((option, offset) => {
           const index = first + offset;
           return <div key={option.name} id={`${listId}-${index}`} role="option" aria-selected={current === option.name}
             aria-posinset={index + 1} aria-setsize={options.length} title={option.name}
             className={`block-scope-option${active === index ? " active" : ""}${current === option.name ? " current" : ""}`}
-            style={{ position: "absolute", top: index * 28, height: 28 }}
+            style={{ position: "absolute", top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
             onMouseEnter={() => setActive(index)} onMouseDown={event => event.preventDefault()}
             onClick={() => { if (!loading) onSelect(option.name); }}>{option.name}</div>;
         })}

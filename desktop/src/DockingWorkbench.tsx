@@ -10,6 +10,8 @@ import "./docking.css";
 import { DockPanelVisibility } from "./dockPanelVisibility";
 
 export type { PanelId, BottomPanelId, DockingControls } from "./dockingLayout";
+/** The window color shows between the panels; no lines are needed. */
+const GAP = 6, darkTheme = { ...themeDark, gap: GAP }, lightTheme = { ...themeLight, gap: GAP };
 const titles: Record<PanelId, string> = { editor: "Análise", connections: "Conexões", explorer: "Explorador", results: "Resultados", summary: "Resumo", output: "Saída", pyniaOutput: "Saída Pynia", variables: "Variáveis", pynia: "Pynia" };
 const Content = createContext<Partial<Record<PanelId, ReactNode>>>({});
 const Controls = createContext<DockingControls | undefined>(undefined);
@@ -282,7 +284,7 @@ export function DockingWorkbench(props: DockingWorkbenchProps) {
   }, []);
   useEffect(() => () => { disposed.current = true; ++restoreGeneration.current; if (saveTimer.current) clearTimeout(saveTimer.current); disposables.current.forEach(d => d.dispose()); disposables.current = []; panelVisibility.current?.dispose(); popouts.current?.dispose();nativePopouts.current?.dispose(); }, []);
   const light = props.theme === "light" || (props.theme === "system" && matchMedia("(prefers-color-scheme: light)").matches);
-  return <Locked.Provider value={!!props.locked}><Notices.Provider value={message => (current.current.onError ?? current.current.onRestoreError)?.(message)}><Controls.Provider value={controls.current}><Content.Provider value={props.panels}><DockviewReact className={`datapyn-dock${props.locked ? " datapyn-dock-locked" : ""}`} locked={props.locked} disableDnd={props.locked} components={components} defaultTabComponent={Tab} onReady={ready} theme={light ? themeLight : themeDark} rightHeaderActionsComponent={GroupActions} popoutUrl="/popout.html" dndStrategy="pointer" onWillDrop={event => { if (current.current.locked) event.preventDefault(); }} getTabContextMenuItems={({ panel }) => props.locked ? [] : [
+  return <Locked.Provider value={!!props.locked}><Notices.Provider value={message => (current.current.onError ?? current.current.onRestoreError)?.(message)}><Controls.Provider value={controls.current}><Content.Provider value={props.panels}><DockviewReact className={`datapyn-dock${props.locked ? " datapyn-dock-locked" : ""}`} locked={props.locked} disableDnd={props.locked} components={components} defaultTabComponent={Tab} onReady={ready} theme={light ? lightTheme : darkTheme} rightHeaderActionsComponent={GroupActions} popoutUrl="/popout.html" dndStrategy="pointer" onWillDrop={event => { if (current.current.locked) event.preventDefault(); }} getTabContextMenuItems={({ panel }) => props.locked ? [] : [
     ...(panel.id === "editor" ? [] : [{ label: t("Ocultar painel"), action: () => { if (isPanelId(panel.id)) controls.current?.hide(panel.id); } }, "separator" as const]),
     { label: t(panel.api.isMaximized() ? "Restaurar tamanho do painel" : "Maximizar painel"), disabled: panel.api.location.type !== "grid", action: () => { if (!current.current.locked) panel.api.isMaximized() ? panel.api.exitMaximized() : panel.api.maximize(); } },
     { label: t("Flutuar painel"), disabled: panel.api.location.type === "floating", action: () => { if (isPanelId(panel.id)) controls.current?.float(panel.id); } },

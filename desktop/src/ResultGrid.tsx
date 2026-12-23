@@ -30,7 +30,7 @@ const GridCanvas = memo(DataEditor);
 const NO_DELETE = () => false;
 const GRID_KEYBINDINGS = { copy: false } as const;
 const LOADING_CELL: GridCell = { kind: GridCellKind.Loading, allowOverlay: false };
-const NULL_THEME = { textDark: "#8391a5" };
+const NULL_THEME = { dark: { textDark: GRID_COLORS.dark.textLight }, light: { textDark: GRID_COLORS.light.textLight } };
 const NO_COLUMN_FILTERS: ColumnFilter[] = [];
 function consecutiveRuns(indexes: readonly number[], maximum: number) {
   const runs: { start: number; length: number }[] = [];
@@ -119,8 +119,10 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
   const columns = useMemo<GridColumn[]>(() => resultColumns.map((column,index) => ({ title: column.name,
     id: String(index), width: columnWidths[index] ?? 175, hasMenu: true,
     icon: /bool/i.test(column.dtype) ? "headerBoolean" : /date|timestamp/i.test(column.dtype) ? "headerDate" : /int|float|decimal|number/i.test(column.dtype) ? "headerNumber" : "headerString" })), [resultColumns, columnWidths]);
-  const cellContext = useRef({ formats, resultColumns, copyNull });
-  cellContext.current = { formats, resultColumns, copyNull };
+  const light=theme==="light"||(theme==="system"&&hostDocument?.defaultView?.matchMedia("(prefers-color-scheme: light)").matches);
+  const nullTheme = NULL_THEME[light ? "light" : "dark"];
+  const cellContext = useRef({ formats, resultColumns, copyNull, nullTheme });
+  cellContext.current = { formats, resultColumns, copyNull, nullTheme };
   const requestContext = useRef({ sessionId, resultId: result.result_id, sort, filter: effectiveFilter, transport });
   requestContext.current = { sessionId, resultId: result.result_id, sort, filter: effectiveFilter, transport };
   if (!repaint.current) repaint.current = new GridRepaintScheduler(
@@ -195,7 +197,7 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
     if (!cached) return LOADING_CELL;
     const value = cached.value, text = formatCell(value, context.formats[context.resultColumns[column]?.name]);
     return { kind: GridCellKind.Text, data: text, displayData: text, allowOverlay: true, readonly: true,
-      copyData: value === null ? context.copyNull : text, themeOverride: value === null ? NULL_THEME : undefined };
+      copyData: value === null ? context.copyNull : text, themeOverride: value === null ? context.nullTheme : undefined };
   }, []);
 
   const readSelection = useCallback(async (signal?: AbortSignal, selectedOverride?: Rectangle[]): Promise<CopyTable> => {
@@ -284,10 +286,9 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
     if (copySignal !== previousCopySignal.current) { previousCopySignal.current = copySignal; void copyRef.current("excel",true); }
   }, [copySignal]);
   const selectedCount = useMemo(()=>selectedCellCount(rectangles),[rectangles]);
-  const light=theme==="light"||(theme==="system"&&hostDocument?.defaultView?.matchMedia("(prefers-color-scheme: light)").matches);
 
   const gridTheme = useMemo(() => ({ ...GRID_COLORS[light ? "light" : "dark"], fontFamily: `${uiFont}, sans-serif`,
-          baseFontStyle: `${fontSize}px`, headerFontStyle: `500 ${fontSize}px`, markerFontStyle:`${fontSize-1}px`,editorFontSize:`${fontSize}px`,cellHorizontalPadding: 12 }), [light, fontSize, uiFont]);
+          baseFontStyle: `${fontSize}px`, headerFontStyle: `700 ${fontSize}px`, markerFontStyle:`${fontSize-1}px`,editorFontSize:`${fontSize}px`,cellHorizontalPadding: 12 }), [light, fontSize, uiFont]);
   const columnsRef = useRef(columns); columnsRef.current = columns;
   const onColumnResize = useCallback<NonNullable<DataEditorProps["onColumnResize"]>>((column, width) => {
     const key = column.id ?? column.title;
