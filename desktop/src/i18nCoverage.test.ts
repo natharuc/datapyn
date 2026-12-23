@@ -13,7 +13,7 @@ import splash from "./splashEnglish.json";
 interface Text {place:string;text:string;translated:boolean;shown:boolean}
 
 /** Names, units and shortcuts that are the same in both languages. A language is shown by its own name. */
-const UNTRANSLATED=new Set(["DataPyn","datapyn.com","github.com/natharuc/datapyn","DataFrames / Series","Português (Brasil)","STARTTLS","SSL","KiB","MiB","Ctrl O","Ctrl S",
+const UNTRANSLATED=new Set(["DataPyn","datapyn.com","github.com/natharuc/datapyn","DataFrames / Series","Português (Brasil)","STARTTLS","SSL","KiB","MiB",
   "Tauri · React · Monaco · Dockview · Plotly","SQL Server · PostgreSQL · MySQL · MariaDB · SQLite · Databricks · Elasticsearch · Azure Cosmos DB · MongoDB"]);
 const TRANSLATORS=["translate","featureTranslate","translateCount"];
 /** Attributes the browser shows or reads aloud. */

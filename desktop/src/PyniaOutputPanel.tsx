@@ -57,7 +57,7 @@ export function PyniaOutputPanel({ sessionId, sessionTitle, initialState, defaul
       <Bot size={15} aria-hidden="true" /><strong>{t("Saída Pynia")}</strong>
       <span className="pynia-output-session" title={sessionTitle}>{sessionTitle}</span>
       <span className={`pynia-output-status ${error ? "error" : busy ? "busy" : ""}`} role="status">
-        {busy ? <LoaderCircle size={11} className="spin" aria-hidden="true" /> : <span className="pynia-output-dot" />}
+        {busy && <LoaderCircle size={14} className="spin" aria-hidden="true" />}
         {t(error ? "Erro" : pendingPermission ? "Aguardando autorização" : busy ? "Em andamento" : "Pronto")}
       </span>
       <button className="icon-button" title={t("Limpar saída exibida")} aria-label={t("Limpar saída exibida")}
