@@ -12,7 +12,7 @@ import { Modal } from "./PanelControls";
 import type { SavedSshTunnel } from "./sshTunnels";
 import { SQLSERVER_AUTH_LABELS, sqlserverAuthenticationCapabilities, sqlserverAuthenticationModes, type SqlServerAuthenticationCapabilities } from "./sqlserverAuth";
 import { databaseCapabilities, isDocumentDatabase, isCosmosNoSql, isMongoConnection } from "./databaseCapabilities";
-import { parseMongoUri } from "./documentConnectionStrings";
+import { parseEndpoint, parseMongoUri } from "./documentConnectionStrings";
 import { DocumentConnectionFields } from "./DocumentConnectionFields";
 import "./connections.css";
 
@@ -61,8 +61,8 @@ export function ConnectionDialog({ initial, onConnect, onClose, mode = "connect"
       Object.assign(connection,{mongodb_uri:parsed.mongodb_uri,username:parsed.username || connection.username,password:parsed.password || connection.password,database:connection.database || parsed.database});
     }
     if (connection.db_type === "elasticsearch" || isCosmosNoSql(connection)) {
-      const endpoint = new URL(connection.endpoint ?? "");
-      if (!["https:","http:"].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) throw new Error(t("Use um endpoint sem credenciais ou parâmetros."));
+      const endpoint = parseEndpoint(connection.endpoint ?? "");
+      if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash) throw new Error(t("Use um endpoint sem credenciais ou parâmetros."));
       if (isCosmosNoSql(connection) && endpoint.protocol !== "https:") throw new Error(t("Azure Cosmos DB requer HTTPS."));
       connection.auth_mode ??= isCosmosNoSql(connection) ? "key" : "basic";
     }
@@ -144,7 +144,7 @@ export function ConnectionDialog({ initial, onConnect, onClose, mode = "connect"
         {config.db_type === "databricks" && <label className="field">HTTP path <input required value={config.http_path ?? ""} onChange={(event) => field("http_path", event.target.value)} placeholder="/sql/1.0/warehouses/…" /></label>}
         {config.db_type === "sqlserver" && <label className="checkbox-field"><input type="checkbox" checked={!!config.trust_server_certificate} onChange={(event) => field("trust_server_certificate", event.target.checked)} /> {t("Confiar no certificado do servidor")}</label>}
         {networkAuth && <label className="field">{t("Certificado CA (opcional)")}<div className="field-input-row"><input autoComplete="off" value={config.ssl_ca ?? ""} onChange={event => field("ssl_ca", event.target.value)} /><button type="button" className="icon-button" title={t("Escolher certificado CA")} aria-label={t("Escolher certificado CA")} onClick={() => void chooseTlsCa("ssl_ca")}><FolderOpen size={16} /></button></div></label>}
-        {config.db_type === "postgresql" && <details className="connection-tls-fields"><summary>TLS PostgreSQL</summary>
+        {config.db_type === "postgresql" && <details className="connection-tls-fields"><summary>{t("TLS PostgreSQL")}</summary>
           <label className="field">{t("Modo TLS")}<select value={config.sslmode ?? "prefer"} onChange={event => field("sslmode", event.target.value as ConnectionConfig["sslmode"])}><option value="disable">disable</option><option value="allow">allow</option><option value="prefer">prefer</option><option value="require">require</option><option value="verify-ca">verify-ca</option><option value="verify-full">verify-full</option></select></label>
           <label className="field">{t("Certificado CA (opcional)")}<div className="field-input-row"><input autoComplete="off" value={config.sslrootcert ?? ""} onChange={event => field("sslrootcert", event.target.value)} /><button type="button" className="icon-button" title={t("Escolher certificado CA")} aria-label={t("Escolher certificado CA")} onClick={() => void chooseTlsCa()}><FolderOpen size={16} /></button></div></label>
         </details>}

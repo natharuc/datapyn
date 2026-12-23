@@ -3,7 +3,8 @@ import portuguese from "../../source/src/language/pt-BR.json";
 import english from "../../source/src/language/en-US.json";
 import additions from "./i18nEnglish.json";
 import features from "./featureEnglish.json";
-import messages from "./messagesEnglish.json";
+import interfaceMessages from "./messagesEnglish.json";
+import runtimeMessages from "./runtimePortuguese.json";
 import { loadPreferences } from "./preferences";
 
 export type Locale = "pt-BR" | "en-US";
@@ -16,6 +17,8 @@ if(typeof document !== "undefined") document.documentElement.lang = locale;
 // No prototype: runtime messages are looked up here too, and one can be "constructor".
 const dictionary = (...entries:Dictionary[]):Dictionary => Object.assign(Object.create(null),...entries);
 const ptKeys = dictionary(), enKeys = dictionary(), enText = dictionary(), ptText = dictionary();
+// The runtime writes its errors in English, so their dictionary goes from English to Portuguese.
+const messages = dictionary(interfaceMessages,...Object.entries(runtimeMessages).map(([source,translated]) => ({[translated]:source})));
 const newEnglish = dictionary(features,additions,messages);
 const normal = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[&:.…]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 function flatten(value: unknown, target: Dictionary, prefix = "") {
@@ -39,33 +42,37 @@ function known(text:string, selected:Locale):string|undefined {
     : ptKeys[text] ?? (sources.has(text) ? text.replace(CONTEXT,"") : ptText[normal(text)]);
 }
 
-// Status messages and errors arrive already composed, such as "Aberto: vendas.sql".
-// The entries of messagesEnglish.json with variables are matched as patterns, starting with the most specific one.
+// Status messages and errors arrive already composed, such as "Aberto: vendas.sql" or "Unknown variable: vendas".
+// The messages with variables are matched as patterns, in both languages, starting with the most specific one.
 const literal = (text:string) => text.replace(/\{\w+\}/g,"");
-const templates = Object.keys(messages)
-  .filter(text => /\{\w+\}/.test(text))
-  .sort((left,right) => literal(right).length - literal(left).length)
-  .map(text => {
-    const names:string[] = [], pattern = text.split(/\{(\w+)\}/).map((part,index) => {
-      if(index % 2) {names.push(part);return "([^]+?)";}
+const templates = Object.entries(messages)
+  .filter(([source]) => /\{\w+\}/.test(source))
+  .flatMap(([source,translated]) => [{source,text:source},{source,text:translated}])
+  .sort((left,right) => literal(right.text).length - literal(left.text).length)
+  .map(({source,text}) => {
+    const names:string[] = [], pattern = text.split(/\{(\w+)\}/).map((part,index,parts) => {
+      // A name at the start stops at ": ", so that it does not take the title of the error with it.
+      if(index % 2) {names.push(part);return index === 1 && !parts[0] ? "((?:(?!: )[^])+?)" : "([^]+?)";}
       return part.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
     }).join("");
-    return {text,names,pattern:new RegExp(`^${pattern}$`)};
+    return {source,names,pattern:new RegExp(`^${pattern}$`)};
   });
 /** The other values are names, paths and counts: a tab called "Linhas" keeps its name. */
 const MESSAGE_VARIABLES = new Set(["error","reason","detail"]);
+/** Some services keep the name of the exception: "ValueError: Invalid package version". */
+const EXCEPTION = /^[A-Z]\w*(?:Error|Exception)$/;
 function composed(message:string, selected:Locale, depth:number):string {
   const template = templates.find(item => item.pattern.test(message)), separator = message.indexOf(": ");
   if(template) {
     const values = template.pattern.exec(message)!.slice(1);
-    return (selected === "en-US" ? newEnglish[template.text] : template.text).replace(/\{(\w+)\}/g,(_match,name:string) => {
-      const value = values[template.names.indexOf(name)];
-      return MESSAGE_VARIABLES.has(name) ? resolve(value,selected,depth + 1) : value;
+    return (selected === "en-US" ? newEnglish[template.source] : template.source).replace(/\{(\w+)\}(\.?)/g,(_match,name:string,period:string) => {
+      const value = values[template.names.indexOf(name)], shown = MESSAGE_VARIABLES.has(name) ? resolve(value,selected,depth + 1) : value;
+      return shown.endsWith(".") ? shown : shown + period;
     });
   }
   if(separator > 0) {
     // Runtime errors join a title and a detail: "Dados inválidos: @cliente: valor obrigatório não preenchido".
-    const title = known(message.slice(0,separator),selected);
+    const start = message.slice(0,separator), title = known(start,selected) ?? (EXCEPTION.test(start) ? start : undefined);
     if(title !== undefined) return `${title}: ${resolve(message.slice(separator + 2),selected,depth + 1)}`;
   }
   return message;

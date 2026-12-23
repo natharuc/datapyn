@@ -221,5 +221,8 @@
   "Bloco não encontrado: {name}.": "Block not found: {name}.",
   "max_rows deve ser um inteiro positivo.": "max_rows must be a positive integer.",
   "Aba encerrada.": "The tab was closed.",
-  "Informe a senha SSH.": "Enter the SSH password."
+  "Informe a senha SSH.": "Enter the SSH password.",
+  "A porta deve estar entre 1 e 65535.": "The port must be between 1 and 65535.",
+  "Confirme a fingerprint deste servidor SSH antes de conectar.": "Confirm this SSH server's fingerprint before connecting.",
+  "Informe o endpoint completo, começando com https:// ou http://.": "Enter the full endpoint, starting with https:// or http://."
 }

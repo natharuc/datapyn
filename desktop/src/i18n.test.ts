@@ -62,6 +62,20 @@ describe("Messages that arrive ready-made",()=>{
     expect(english("Não foi possível reconectar: Acesso negado: login failed for 'loja'")).toBe("Could not reconnect: Access denied: login failed for 'loja'");
     expect(english("Erro no Python: NameError: name 'x' is not defined (linha 3)")).toBe("Python error: NameError: name 'x' is not defined (line 3)");
   });
+  it("shows the English errors of the runtime in Portuguese",()=>{
+    const shown={
+      "Connect this session to a database first":"Conecte esta sessão a um banco de dados primeiro.",
+      "Connection established":"Conexão estabelecida.",
+      "Unknown variable: Rows":"Variável não encontrada: Rows",
+      "Variable vendas already exists; choose another name or enable replacement":"A variável vendas já existe; escolha outro nome ou permita a substituição.",
+      "Dados inválidos: No columns to parse from file":"Dados inválidos: Nenhuma coluna encontrada no arquivo.",
+      "ValueError: Invalid package version":"ValueError: A versão do pacote é inválida.",
+      "Unable to start Python runtime: Python runtime stopped. Run the desktop development setup.":"Não foi possível iniciar o runtime Python: O runtime Python parou. Execute a preparação do ambiente de desenvolvimento.",
+    };
+    for(const [message,portuguese] of Object.entries(shown))expect(translate(message,{},"pt-BR")).toBe(portuguese);
+    expect(Object.keys(shown).map(english)).toEqual(["Connect this session to a database first","Connection established","Unknown variable: Rows","Variable vendas already exists; choose another name or enable replacement",
+      "Invalid data: No columns to parse from file","ValueError: Invalid package version","Unable to start Python runtime: Python runtime stopped. Run the desktop development setup."]);
+  });
   it("leaves unknown messages alone",()=>{
     for(const message of ["constructor","toString","Mensagem do banco: tabela ausente","ORA-00942: table or view does not exist","Pesquisar algo"])expect(english(message)).toBe(message);
   });

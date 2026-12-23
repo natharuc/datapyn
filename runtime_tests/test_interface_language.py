@@ -128,7 +128,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # These modules choose between their own Portuguese and English texts.
 BILINGUAL = {"syntax_diagnostics.py", "sql_schema_diagnostics.py", "document_diagnostics.py", "notifications.py"}
 REUSED = ("database_connector.py", "connection_recovery.py", "sqlserver_network_auth.py")
-PORTUGUESE = re.compile(r"[ãõçáéíóúâêôà]|\b(aceita|aguarde|arquivo|bloco|consulta|demais|escolha|informe|requer|selecione)\b", re.I)
+PORTUGUESE = re.compile(
+    r"[ãõçáéíóúâêôà]|\b(aceita|aguarde|antes|arquivo|banco|bloco|coluna|confira|confirme|consulta|de|demais|des[st][ae]|deve|entre|erro|"
+    r"escolha|est[ae]|falha|foi|informe|linha|nome|para|pel[ao]|porta|requer|selecione|sem|senha|servidor|uma|valor)\b", re.I)
 
 
 def message_text(node):
@@ -161,6 +163,21 @@ def portuguese_messages(path):
             docstring is not None and isinstance(child, ast.Expr) and child is node.body[0]))
 
 
+# Written by pandas, or with the kind of item as a value: f"Unknown {kind}: {identifier}".
+WRITTEN_ELSEWHERE = {"No columns to parse from file", "Unknown connection: {id}", "Unknown group: {id}", "Unknown ssh_tunnel: {id}"}
+
+
+def test_errors_translated_to_portuguese_keep_their_english_text():
+    """The interface finds the Portuguese by the exact text, so a reworded error would go back to English."""
+    trees = [ast.parse(path.read_text(encoding="utf-8")) for path in (ROOT / "source/datapyn_runtime").glob("*.py")]
+    written = {message_text(node) for tree in trees for node in ast.walk(tree)}
+    shell = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "desktop/src-tauri/src").glob("*.rs"))
+    translated = json.loads((ROOT / "desktop/src/runtimePortuguese.json").read_text(encoding="utf-8"))
+    assert len(translated) > 300
+    assert [text for text in translated if re.sub(r"\{\w+\}", "{}", text) not in written
+            and f'"{text}"' not in shell and text not in WRITTEN_ELSEWHERE] == []
+
+
 def test_every_portuguese_message_has_english_in_the_interface():
     """The interface translates these messages, so the runtime does not need to know its language."""
     sources = set()
@@ -173,4 +190,4 @@ def test_every_portuguese_message_has_english_in_the_interface():
     assert len(messages) > 90
     # Suffixes are added to another message: "NameError: … (linha 3)".
     assert [item for item in messages if item[2] not in sources and not (
-        item[2].startswith(" ") and any(source.endswith("{}" + item[2]) for source in sources))] == []
+        item[2].startswith(" ") and any(source.endswith(item[2]) for source in sources))] == []

@@ -5,6 +5,7 @@ import portuguese from "../../source/src/language/pt-BR.json";
 import additions from "./i18nEnglish.json";
 import features from "./featureEnglish.json";
 import messages from "./messagesEnglish.json";
+import runtimeMessages from "./runtimePortuguese.json";
 import {translate} from "./i18n";
 import splash from "./splashEnglish.json";
 
@@ -23,7 +24,9 @@ function legacyTexts(value:unknown,into:string[]=[]):string[] {
   else if(value && typeof value==="object")Object.values(value).forEach(item=>legacyTexts(item,into));
   return into;
 }
-const dictionary:Record<string,string>={...features,...additions,...messages};
+// The runtime writes its errors in English, so their dictionary goes from English to Portuguese.
+const fromRuntime=Object.fromEntries(Object.entries(runtimeMessages).map(([source,text])=>[text,source]));
+const dictionary:Record<string,string>={...features,...additions,...messages,...fromRuntime};
 const sources=new Set([...Object.keys(dictionary),...legacyTexts(portuguese)]);
 
 const wordsOf=(texts:string[])=>new Set(texts.flatMap(text=>text.replace(/\{\w+\}/g," ").toLowerCase().match(/\p{L}{2,}/gu)??[]));
@@ -93,7 +96,7 @@ describe("interface texts in both languages",()=>{
     expect(report(all.filter(item=>item.translated && !sources.has(item.text) && !(item.place.startsWith("splash.ts") && item.text in splash)))).toEqual([]);
   });
   it("has English for every Portuguese text or message written outside the screens",()=>{
-    expect(report(all.filter(item=>!item.translated && looksPortuguese(item.text) && !sources.has(item.text) && english(item.text)===item.text))).toEqual([]);
+    expect(report(all.filter(item=>!item.translated && looksPortuguese(item.text) && !sources.has(item.text) && looksPortuguese(english(item.text))))).toEqual([]);
   });
   it("keeps capitals and final punctuation, which a near match can change",()=>{
     const shape=(text:string)=>{
@@ -105,7 +108,8 @@ describe("interface texts in both languages",()=>{
   it("keeps the same variables and has no empty or repeated entry",()=>{
     const variables=(text:string)=>(text.match(/\{\w+\}/g) ?? []).sort();
     expect(Object.entries(dictionary).filter(([source,text])=>!text.trim()||`${variables(source)}`!==`${variables(text)}`)).toEqual([]);
-    const entries=[features,additions,messages] as Record<string,string>[];
+    const entries=[features,additions,messages,fromRuntime] as Record<string,string>[];
+    expect(Object.keys(fromRuntime)).toHaveLength(Object.keys(runtimeMessages).length);
     expect(entries.flatMap((entry,index)=>Object.keys(entry).filter(key=>entries.slice(index+1).some(other=>key in other&&other[key]!==entry[key])))).toEqual([]);
   });
   it("writes Portuguese with its accents",()=>{
