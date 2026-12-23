@@ -29,6 +29,7 @@ Aceite final de 05/10: 773 testes frontend, 777 runtime, 36 Rust, 65 cenários M
 - Botões que abrem um menu usam `MenuButton`. Ele mostra o `ContextMenu` em portal e fecha com Esc, clique externo ou outro clique no botão. Um `<details>` não serve como menu: não fecha sozinho e é cortado em painéis baixos.
 - `.results-panel` é o contêiner `datapyn-panel`, declarado em `styles.css`. A declaração não pode ficar em `chartPanel.css`, que só carrega quando um gráfico é aberto. A grade usa o contêiner para manter a barra em uma linha na largura mínima da janela.
 - Dados e gráficos ficam na mesma faixa de abas. As variáveis que o runtime cria para a conexão (`db_engine`, `db_host` e outras) ficam recolhidas em "Dados da conexão".
+- Com conexões salvas, o botão da barra abre a mesma lista do bloco (`ConnectionPicker`), e um clique escolhe. "Conectar sem salvar" leva ao formulário, que abre direto quando não há nenhuma salva. A barra e o bloco mostram o nome da conexão em todos os caminhos (escolha, aba nova, reabertura) e já enquanto ela abre.
 - Cada editor Monaco é montado em um elemento criado pelo documento atual. O React reaproveita o elemento externo quando o painel muda de janela, e o Monaco recusa elementos criados por uma janela já fechada.
 
 Conferido com dados fictícios nos dois temas, em português e inglês, com a interface em 12, 16 e 24 e janelas de 960×640 e 1440×900. Os diálogos principais foram medidos em cinco combinações, sem corte nem rolagem horizontal.

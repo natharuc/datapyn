@@ -832,7 +832,7 @@ export class WorkspaceController {
         const safeConfig=config?connectionMetadata(config):undefined;
         if(target.connectionId)this.transientConnections.delete(sessionId);
         else if(config)this.transientConnections.set(sessionId,{...fallback??config});
-        this.patchSession(sessionId,s=>({...s,savedConnectionId:target.connectionId,connection:config?{...safeConfig,database:response.database??config.database,schema:response.schema??config.schema,container:response.container??config.container} as ConnectionConfig:undefined,
+        this.patchSession(sessionId,s=>({...s,savedConnectionId:target.connectionId,connection:config?{...safeConfig,name:(fallback?fallback.name:target.name)||config.name,database:response.database??config.database,schema:response.schema??config.schema,container:response.container??config.container} as ConnectionConfig:undefined,
           database:response.database??config?.database,schema:response.schema??config?.schema,container:response.container??config?.container,notice:undefined,connectionRecovery:undefined,
           connectionState:{...targetState,phase:"ready",name:target.name??config?.name,...(!target.connectionId?{scope:{database:response.database??config?.database,schema:response.schema??config?.schema,...((response.container??config?.container)!==undefined?{container:response.container??config?.container}:{})}}:{})},
           extras:target.connectionId?s.extras:{...s.extras,connection_name:undefined,connection_group:undefined}}));
