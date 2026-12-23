@@ -309,6 +309,7 @@
   "Usar":"Use",
   "Usar agente":"Use agent",
   "Usar conexão padrão da aba":"Use the tab's default connection",
+  "Conectar sem salvar":"Connect without saving",
   "Use a instalação e o login do agente escolhido. O agente fica associado à conversa desta aba após o primeiro envio.":"Use the chosen agent's installation and login. The agent is associated with this tab's conversation after the first message.",
   "Usuário":"Username",
   "Usuário (token)":"Username (token)",

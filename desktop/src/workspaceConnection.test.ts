@@ -176,7 +176,12 @@ describe("opening a tab connection",()=>{
     expect(transport.calls("connection.connect")[0].params).toEqual({session_id:session.id,connection_id:"a",database:"RESTORED",schema:"sales"});
     expect(controller.session(other.id)!.connectionState).toBeUndefined();
     transport.connections[0].resolve({...connected,database:"RESTORED",schema:"sales"});await task;
-    expect(controller.session()!).toMatchObject({database:"RESTORED",schema:"sales",connectionState:{phase:"ready"}});
+    expect(controller.session()!).toMatchObject({database:"RESTORED",schema:"sales",connection:{name:"Saved"},connectionState:{phase:"ready"}});
+  });
+  it.each([["Typed name","Typed name"],["",undefined]])("keeps the name typed for a connection that is not saved: %j",async(typed,name)=>{
+    const {controller,transport,session}=setup(),task=controller.connect(session.id,{db_type:"sqlite",host:"",port:0,database:":memory:",username:"",name:typed} as never);
+    await vi.waitFor(()=>expect(transport.connections).toHaveLength(1));transport.connections[0].resolve(connected);await task;
+    expect(controller.session()!.connection?.name||undefined).toBe(name);
   });
   it("preparation joins an existing authentication request",async()=>{
     const {controller,transport,session}=setup();const connection=controller.connectSaved(session.id,"a");

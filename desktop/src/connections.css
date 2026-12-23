@@ -34,7 +34,7 @@
 .connection-manager>.modal-footer{padding:12px 18px}
 .modal.connection-manager{width:36.6667rem;height:auto}
 .connection-picker{width:42.5rem!important;max-width:100%;max-height:calc(100dvh - 48px);display:flex;flex-direction:column;overflow:hidden}
-.connection-picker>.modal-header{flex-shrink:0}
+.connection-picker>.modal-header,.connection-picker>.modal-footer{flex-shrink:0}
 .connection-picker>.connections-sidebar{height:420px;min-height:100px;padding:10px;box-sizing:border-box;overflow:hidden}
 .picker-default{margin:10px;flex-shrink:0}
 .connection-test-success{color:var(--green);font-size:1rem}

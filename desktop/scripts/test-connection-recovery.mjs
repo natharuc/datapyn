@@ -38,8 +38,20 @@ try{
     await emit("recovering","second",false);await emit("error","second",false);await page.evaluate(()=>window.__CONNECTION_RECOVERY_TEST__.mode("error"));await header.getByRole("button",{name:reconnect,exact:true}).click();await header.getByRole("button",{name:reconnect,exact:true}).waitFor();
     await page.evaluate(()=>window.__CONNECTION_RECOVERY_TEST__.mode("ready"));await header.getByRole("button",{name:reconnect,exact:true}).click();await header.locator(".connection-recovery-status").waitFor({state:"hidden"});
     calls=await page.evaluate(()=>window.__CONNECTION_RECOVERY_TEST__.calls.filter(call=>call.method==="connection.recover"));assert.equal(calls.length,3);assert.equal(calls[1].params.acknowledge_state_loss,false);assert.equal(calls[2].params.acknowledge_state_loss,false);
+    // The toolbar offers the saved connections, and one click connects the tab. Without any, it opens the form.
+    const toolbar=page.locator(".connection-button"),picker=page.getByRole("dialog",{name:await t("Escolher conexão"),exact:true}),form=page.getByRole("dialog",{name:await t("Conectar ao banco"),exact:true});
+    const connected=()=>page.evaluate(()=>window.__CONNECTION_RECOVERY_TEST__.calls.filter(call=>call.method==="connection.connect").map(call=>call.params.connection_id??null));
+    await toolbar.click();await form.getByRole("button",{name:await t("Conectar"),exact:true}).click();await form.waitFor({state:"hidden"});
+    // Without a name, both buttons show the database.
+    await toolbar.getByText(":memory:",{exact:true}).waitFor();assert.equal(await header.locator(".block-scope").first().innerText(),":memory:");
+    await page.evaluate(()=>window.__CONNECTION_RECOVERY_TEST__.save("Sales"));await toolbar.click();await picker.waitFor();
+    await picker.getByRole("button",{name:await t("Conectar sem salvar"),exact:true}).click();await form.waitFor();assert.equal(await picker.count(),0);await page.keyboard.press("Escape");await form.waitFor({state:"hidden"});assert.deepEqual(await connected(),[null]);
+    await toolbar.click();await picker.getByRole("treeitem",{name:"Sales"}).click();await picker.waitFor({state:"hidden"});await toolbar.getByText("Sales",{exact:true}).waitFor();
+    // A new tab inherits the connection and names it from the first moment, before the server answers.
+    await page.locator(".new-session").click();const labels=await page.evaluate(async()=>{const seen=new Set(),end=performance.now()+400;while(performance.now()<end){await new Promise(requestAnimationFrame);seen.add(document.querySelector(".connection-button").textContent);}return [...seen];});assert.deepEqual(labels,["Sales"]);
+    assert.deepEqual(await connected(),[null,"saved-0","saved-0"]);
     assert.equal(await page.evaluate(()=>window.__CONNECTION_RECOVERY_TEST__.calls.filter(call=>call.method==="execution.run").length),0);assert.deepEqual(await page.evaluate(()=>window.__CONNECTION_RECOVERY_TEST__.failures),[]);
-    console.log(`PASS ${locale}: quiet automatic recovery, cleared stale transaction state, explicit state-loss confirmation, Escape/cancel, same-tab retry, preserved data/code and no SQL replay`);
+    console.log(`PASS ${locale}: quiet automatic recovery, cleared stale transaction state, explicit state-loss confirmation, Escape/cancel, same-tab retry, preserved data/code, no SQL replay and saved connections one click away`);
   }
   assert.deepEqual(errors,[]);
 }finally{await browser?.close();await server.close();}
