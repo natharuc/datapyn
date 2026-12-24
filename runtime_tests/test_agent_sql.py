@@ -33,12 +33,14 @@ def test_queries_run_as_written(db_type, sql):
     ("sqlserver", "SELECT * FROM #temporaria ORDER BY id OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY"),
     ("sqlserver", "SELECT a.id FROM a INNER MERGE JOIN b ON a.id = b.id"),
     ("sqlserver", "SELECT CASE WHEN n.id = 1 THEN 'a' END conversation, DATEADD(day, 1, n.data) FROM conversation n"),
+    ("sqlserver", "SELECT a.[trigger], a.[receive], a.rename FROM a JOIN conversation ON conversation.id = 1"),
     ("sqlserver", r"SELECT 'C:\pasta\' AS caminho, 'fim' AS b"),
     ("sqlserver", "SELECT * FROM OPENROWSET(BULK 'https://exemplo.test/a.parquet', FORMAT = 'PARQUET') AS linhas"),
     ("postgresql", "SELECT dados->>'nome', tags[1], valor::numeric FROM t WHERE dados ? 'nome'"),
     ("postgresql", "EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM t"),
     ("postgresql", "SHOW server_version"),
     ("postgresql", r"SELECT E'linha\n' || 'fim'"),
+    ("postgresql", "SELECT table_to_xml('t', true, false, ''), xmlelement(name a, 1), pg_size_pretty(1024)"),
     ("mysql", "SHOW CREATE TABLE clientes"),
     ("mysql", "DESCRIBE clientes"),
     ("mysql", "SELECT TRUNCATE(valor, 2), 5--3 FROM `delete`"),
@@ -87,6 +89,10 @@ def test_anything_else_is_refused(db_type, sql):
     "SELECT 1 ADD SENSITIVITY CLASSIFICATION TO dbo.t.a WITH (LABEL = 'x')",
     "SELECT 1 END CONVERSATION '0f8fad5b-d9cb-469f-a165-70867728950e'", "SELECT 1 END CONVERSATION N'x'",
     "SELECT 1 END CONVERSATION 0x00",
+    # Most servers ask for a semicolon before these. The check does not count on that.
+    "SELECT 1 a DISABLE TRIGGER ALL ON DATABASE", "SELECT 1 a ENABLE TRIGGER x ON t", "SELECT 1 a RECEIVE TOP (1) * FROM fila",
+    "SELECT 1 a MOVE CONVERSATION '0f8fad5b' TO '0f8fad5c'", "SELECT 1 a SEND ON CONVERSATION N'0f8fad5b' ('x')",
+    "SELECT 1 a RENAME OBJECT dbo.t TO u",
 ])
 def test_sqlserver_needs_no_semicolon_to_start_another_statement(sql):
     with pytest.raises(ReadOnlySqlError):
@@ -121,6 +127,10 @@ def test_ambiguous_text_is_refused(db_type, sql):
     ("postgresql", "pg_terminate_backend"), ("postgresql", '"pg_terminate_backend"'), ("postgresql", "pg_catalog.lo_export"),
     ("postgresql", "dblink_exec"), ("postgresql", "pg_read_file"), ("postgresql", 'U&"\\0064blink"'),
     ("postgresql", "set_config"), ("postgresql", "pg_stat_reset"), ("postgresql", "pg_stat_statements_reset"),
+    ("postgresql", "query_to_xml"), ("postgresql", '"query_to_xml_and_xmlschema"'), ("postgresql", "cursor_to_xml"),
+    ("postgresql", "ts_stat"), ("postgresql", "public.crosstab"), ("postgresql", "run_command_on_workers"),
+    ("postgresql", "pg_background_launch"), ("postgresql", "pg_restore_relation_stats"), ("postgresql", "heap_force_kill"),
+    ("postgresql", "brin_summarize_new_values"), ("postgresql", "pg_buffercache_evict_all"),
     ("mysql", "group_replication_set_as_primary"), ("mariadb", "spider_direct_sql"), ("mysql", "LOAD_FILE"), ("mysql", "get_lock"), ("mariadb", "nextval"),
     ("databricks", "java_method"), ("databricks", "`reflect`"), ("databricks", "secret"),
     ("sqlite", "load_extension"),

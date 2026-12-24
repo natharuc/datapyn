@@ -6,7 +6,8 @@ two servers, or two settings of one server, could end in different places: a
 string that ends elsewhere would hide a second statement.
 
 PostgreSQL, MySQL, MariaDB and SQLite also run the result in a read-only
-session. The other servers have none, so there this check is the only barrier.
+session. SQL Server has none: its transaction ends in a rollback, which does
+not undo everything. Databricks has neither, so there this is the only barrier.
 """
 
 from __future__ import annotations
@@ -42,13 +43,14 @@ class _Dialect:
 _WRITES = frozenset("INSERT UPDATE DELETE MERGE INTO".split())
 # These two are also functions: REPLACE(text, ...), TRUNCATE(number, ...).
 _CALLABLE_WRITES = frozenset({"REPLACE", "TRUNCATE"})
-# SQL Server runs "SELECT 1 DROP TABLE t" as two statements. All of these are
+# SQL Server runs "SELECT 1 DROP TABLE t" as two statements. These words are
 # reserved there, so a column with one of these names already needs brackets.
+# RECEIVE and the three locks are not reserved, but hardly ever name a column.
 _SQLSERVER_WORDS = frozenset("""
-    ADD ALTER BACKUP BEGIN CHECKPOINT CLOSE COMMIT CREATE DBCC DEALLOCATE DECLARE DENY DROP DUMP EXEC EXECUTE GOTO GRANT
-    IF KILL LINENO LOAD OPEN OPENDATASOURCE OPENQUERY PRINT PROC PROCEDURE RAISERROR READTEXT RECONFIGURE RESTORE
-    RETURN REVERT REVOKE ROLLBACK SAVE SET SETUSER SHUTDOWN TABLOCKX TRAN TRANSACTION UPDATETEXT UPDLOCK USE WAITFOR
-    WHILE WRITETEXT XLOCK""".split())
+    ADD ALTER BACKUP BEGIN CHECKPOINT CLOSE COMMIT CREATE DBCC DEALLOCATE DECLARE DENY DISK DROP DUMP EXEC EXECUTE GOTO
+    GRANT IF KILL LINENO LOAD OPEN OPENDATASOURCE OPENQUERY PRINT PROC PROCEDURE RAISERROR READTEXT RECEIVE RECONFIGURE
+    RESTORE RETURN REVERT REVOKE ROLLBACK SAVE SET SETUSER SHUTDOWN TABLOCKX TRAN TRANSACTION TRIGGER UPDATETEXT UPDLOCK
+    USE WAITFOR WHILE WRITETEXT XLOCK""".split())
 _SEQUENCES = r"|nextval|setval"
 _DIALECTS = {
     "sqlserver": _Dialect(("SELECT", "WITH"), brackets="doubled", nested=True, refused="{", words=_SQLSERVER_WORDS),
@@ -56,9 +58,14 @@ _DIALECTS = {
         ("SELECT", "WITH", "VALUES", "TABLE", "SHOW", "EXPLAIN"), escapes="'", nested=True, refused="$",
         functions=r"pg_(?:terminate|cancel)_backend|pg_(?:reload_conf|rotate_logfile|promote|notify)"
                   r"|pg_(?:read|file|ls|create|drop|copy|switch|logical|replication|wal_replay|start|stop|backup)_\w+"
-                  r"|pg_(?:advisory|try_advisory|sync|import|log_backend)\w*|pg_\w*reset\w*|pg_stat_file"
+                  r"|pg_(?:restore|clear|set|truncate|background)_\w+|pg_buffercache_evict\w*|pg_stat_file"
+                  r"|pg_(?:advisory|try_advisory|sync|import|log_backend)\w*|pg_\w*reset\w*"
+                  r"|brin_\w*summarize_\w+|gin_clean_pending_list|heap_force_\w+"
                   r"|dblink\w*|lo_\w+|loread|lowrite|set_config|http|http_(?:get|post|put|patch|delete|head)"
-                  r"|query_export_to_s3|invoke" + _SEQUENCES),
+                  r"|query_export_to_s3|blob_put|invoke"
+                  # These run a text as another query, which nobody checked.
+                  r"|(?:query|cursor)_to_xml\w*|ts_stat|ts_rewrite|crosstab\w*|connectby|xpath_table"
+                  r"|run_command_on_\w+|master_run_on_worker" + _SEQUENCES),
     "mysql": _Dialect(
         ("SELECT", "WITH", "VALUES", "TABLE", "SHOW", "DESCRIBE", "DESC", "EXPLAIN"), quotes="'\"`", escapes="'\"",
         hash_comments=True, spaced_dashes=True, refused="$",
@@ -200,8 +207,11 @@ def _check_words(tokens, dialect):
             continue  # SQL Server join hints.
         if word in _WRITES or word in dialect.words:
             _refuse_word(word)
-        if word == "CONVERSATION" and index and tokens[index - 1][1].upper() == "END" and _CONSTANT.match(following):
-            _refuse_word(word)  # Not the alias of a CASE: SQL Server would end a Service Broker conversation.
+        before = tokens[index - 1][1].upper() if index else ""
+        if word == "CONVERSATION" and before in {"END", "MOVE", "ON"} and _CONSTANT.match(following):
+            _refuse_word(word)  # Neither a column nor the alias of a CASE: SQL Server would act on Service Broker.
+        if word == "RENAME" and following.upper() in {"OBJECT", "DATABASE"}:
+            _refuse_word(word)  # Azure Synapse.
         if word == "OPENROWSET" and [item[1].upper() for item in tokens[index + 1:index + 3]] != ["(", "BULK"]:
             _refuse_word(word)
 

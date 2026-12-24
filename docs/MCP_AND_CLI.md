@@ -39,16 +39,17 @@ conexões cujos dados podem sair do computador.
 
 Cada consulta passa por uma checagem antes de ir ao banco. Ela aceita um único
 comando de leitura e recusa comandos que alteram dados, consultas que bloqueiam
-linhas e funções que agem fora da consulta. Textos que dois servidores poderiam
-interpretar de formas diferentes também são recusados. O servidor recebe exatamente
-o texto checado, sem os comentários.
+linhas e funções que agem fora da consulta ou rodam um texto como outra consulta.
+Textos que dois servidores poderiam interpretar de formas diferentes também são
+recusados. O servidor recebe exatamente o texto checado, sem os comentários.
 
 | Banco | Segunda barreira |
 | --- | --- |
 | PostgreSQL, MySQL, MariaDB | A consulta roda em uma transação somente leitura, desfeita no fim |
 | SQLite | O arquivo fica em modo somente leitura durante a consulta |
 | Elasticsearch, MongoDB, Cosmos DB | O conector só sabe ler |
-| SQL Server, Databricks | Não há. O servidor não oferece esse modo, então a checagem é a única barreira |
+| SQL Server | A consulta roda em uma transação desfeita no fim. O servidor não tem um modo somente leitura, e isso não desfaz tudo, então a checagem é a barreira principal |
+| Databricks | Não há. A checagem é a única barreira |
 
 A checagem não conhece o que as funções criadas no seu banco fazem. Para ter a
 garantia também no servidor, use na conexão um usuário com permissão só de leitura.
