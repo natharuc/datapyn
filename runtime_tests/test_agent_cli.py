@@ -96,8 +96,13 @@ def test_mistakes_have_a_clear_message_and_code(datapyn, folder):
     assert "falta informar: conexão" in datapyn("query", expected=2)
     assert "valor inválido: '0'" in datapyn("query", "Loja", "SELECT 1", "--max-rows", "0", expected=2)
     assert "opção inválida" in datapyn("apagar", expected=2)
+
+
+@pytest.mark.parametrize("system, expected", [("pt_BR", "danificadas"), ("Portuguese_Brazil", "danificadas"), ("en_US", "damaged"), (None, "damaged")])
+def test_a_damaged_file_answers_in_the_language_of_the_system(datapyn, folder, monkeypatch, system, expected):
+    monkeypatch.setattr("datapyn_runtime.agent_access.system_locale.getlocale", lambda: (system, "UTF-8"))
     (folder / "agent_access.json").write_text("{", encoding="utf-8")
-    assert "danificadas" in datapyn("connections", expected=1)
+    assert expected in datapyn("connections", expected=1)
 
 
 def test_help_and_status_follow_the_language_of_the_app(datapyn, folder):
