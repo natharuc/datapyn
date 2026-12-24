@@ -294,6 +294,9 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
     const key = column.id ?? column.title;
     setColumnWidths(previous => previous[key] === width ? previous : { ...previous, [key]: width });
   }, []);
+  // Resizing moves the header buttons under the pointer, and the library takes the release as a click on them.
+  const resized = useRef(false);
+  const onColumnResizeEnd = useCallback(() => { resized.current = true; }, []);
   const openHeaderPopup = useCallback((index:number, anchor?:Rectangle) => {
     const bounds = anchor ?? editor.current?.getBounds(index, -1) ?? panelRef.current?.getBoundingClientRect();
     if (bounds) setHeaderPopup({index, anchor:{x:bounds.x,y:bounds.y,width:bounds.width,height:anchor ? bounds.height : Math.min(36,bounds.height)}});
@@ -331,11 +334,11 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
   }, [filteredColumns,sort,addressableColumns]);
   const onHeaderClicked = useCallback<NonNullable<DataEditorProps["onHeaderClicked"]>>((index, event) => {
     const column = columnsRef.current[index];
-    if (!column || !addressableColumns.has(column.title) || event.isEdge || event.ctrlKey || event.metaKey || event.shiftKey || !containsHeaderPoint(headerTargets.current.get(index),event.localEventX,event.localEventY)) return;
+    if (resized.current || !column || !addressableColumns.has(column.title) || event.isEdge || event.ctrlKey || event.metaKey || event.shiftKey || !containsHeaderPoint(headerTargets.current.get(index),event.localEventX,event.localEventY)) return;
     event.preventDefault();
     setSort(previous => ({ column: column.title, direction: previous?.column === column.title && previous.direction === "asc" ? "desc" : "asc" }));
   }, [addressableColumns]);
-  const onHeaderMenuClick = useCallback<NonNullable<DataEditorProps["onHeaderMenuClick"]>>((index, bounds) => openHeaderPopup(index,bounds), [openHeaderPopup]);
+  const onHeaderMenuClick = useCallback<NonNullable<DataEditorProps["onHeaderMenuClick"]>>((index, bounds) => { if (!resized.current) openHeaderPopup(index,bounds); }, [openHeaderPopup]);
   const onHeaderContextMenu = useCallback<NonNullable<DataEditorProps["onHeaderContextMenu"]>>((index, event) => { event.preventDefault(); openHeaderPopup(index,event.bounds); }, [openHeaderPopup]);
   const onCellContextMenu = useCallback<NonNullable<DataEditorProps["onCellContextMenu"]>>((cell, event) => { event.preventDefault(); openHeaderPopup(cell[0]); }, [openHeaderPopup]);
 
@@ -359,12 +362,13 @@ export function ResultGrid({ sessionId, result, transport, onMessage, copySignal
         {label:t("Preferências de cópia…"),separator:true,onSelect:()=>setSettingsDialog(true)},
       ]}>{copying?<LoaderCircle className="spin" size={13}/>:<Copy size={13}/>}{t("Copiar")}<ChevronDown size={12}/></MenuButton>
     </div>
-    {error ? <div className="empty-results error-state"><p>{t(error)}</p><button onClick={retry}>{t("Tentar novamente")}</button></div> : <div ref={gridViewport} className="grid-canvas" onKeyDownCapture={event=>{const target=event.target as HTMLElement;if(!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=="c"||event.altKey||target.tagName==="INPUT"||target.tagName==="TEXTAREA"||target.isContentEditable)return;event.preventDefault();event.stopPropagation();void copy("excel",event.shiftKey);}}>
+    {error ? <div className="empty-results error-state"><p>{t(error)}</p><button onClick={retry}>{t("Tentar novamente")}</button></div> : <div ref={gridViewport} className="grid-canvas" onMouseDownCapture={()=>{resized.current=false;}} onKeyDownCapture={event=>{const target=event.target as HTMLElement;if(!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=="c"||event.altKey||target.tagName==="INPUT"||target.tagName==="TEXTAREA"||target.isContentEditable)return;event.preventDefault();event.stopPropagation();void copy("excel",event.shiftKey);}}>
       {documentReady&&hostDocument&&<GridCanvas ref={editor} key={`${result.result_id}:${ownerDocumentRevision}`} ownerDocument={hostDocument} width="100%" height="100%" columns={columns} rows={Math.min(totalRows,rowLimit)} getCellContent={getCellContent}
         getCellsForSelection={getCells} gridSelection={selection} onGridSelectionChange={setSelection}
         rowMarkers="number" rowHeight={Math.max(26,fontSize+14)} headerHeight={Math.max(32,fontSize+18)} rangeSelect="multi-rect" smoothScrollY={false} keybindings={GRID_KEYBINDINGS}
         onVisibleRegionChanged={onVisibleRegionChanged}
         onColumnResize={onColumnResize}
+        onColumnResizeEnd={onColumnResizeEnd}
         onHeaderClicked={onHeaderClicked}
         onHeaderMenuClick={onHeaderMenuClick}
         drawHeader={drawHeader}
