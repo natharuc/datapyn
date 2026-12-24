@@ -133,7 +133,7 @@ class McpServer:
     def receive(self, raw):
         try:
             message = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):  # The second is a message nested too deeply.
             return self._error(None, -32700, "Parse error")
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
             return self._error(None, -32600, "Invalid request")

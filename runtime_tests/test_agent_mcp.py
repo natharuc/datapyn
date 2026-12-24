@@ -118,7 +118,7 @@ def test_a_current_agent_sends_its_version_in_every_request(agent, folder):
 
 
 def test_messages_that_are_not_requests(agent):
-    for raw, code in ((b"{", -32700), (b"\xff\xfe", -32700), (b"[]", -32600), (b'{"id": 1, "method": "ping"}', -32600),
+    for raw, code in ((b"{", -32700), (b"\xff\xfe", -32700), (b"[" * 200_000, -32700), (b"[]", -32600), (b'{"id": 1, "method": "ping"}', -32600),
                       (b'{"jsonrpc": "2.0", "id": null, "method": "ping"}', -32600), (b'{"jsonrpc": "2.0", "id": true, "method": "ping"}', -32600)):
         agent.server.receive(raw)
         assert agent.wait(None)["error"]["code"] == code
