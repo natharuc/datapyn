@@ -367,6 +367,32 @@ def test_the_other_drivers_end_a_partial_read_their_own_way(driver, stopped):
     assert "invalidate" not in events
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_sqlserver_query_ends_in_a_rollback(fails):
+    """That server has no read-only session, so what a statement did must never be confirmed."""
+    from sqlalchemy import create_engine
+    from src.database.database_connector import DatabaseConnector, build_sqlalchemy_engine_kwargs
+    events, options = [], {}
+    session = SimpleNamespace(cursor=lambda: Cursor(events, 5), rollback=lambda: events.append("rollback"),
+                              commit=lambda: events.append("commit"), close=lambda: None, closed=False)
+
+    def connect(*_, **given):
+        options.update(given)
+        return session
+    driver = SimpleNamespace(connect=connect, paramstyle="qmark", version="5.2.0", Error=Exception, Cursor=Cursor)
+    connector = DatabaseConnector()
+    connector.db_type = "sqlserver"
+    connector.engine = create_engine("mssql+pyodbc://servidor/loja?driver=x", module=driver, _initialize=False,
+                                     **build_sqlalchemy_engine_kwargs("sqlserver", "servidor"))
+    try:
+        with read_only_cursor(connector, "SELECT falha" if fails else "SELECT a FROM t") as reader:
+            assert len(reader.fetch(2)) == 2
+    except ValueError:
+        assert fails
+    assert events[-1] == "rollback" and "commit" not in events
+    assert not options.get("autocommit")  # Which pyodbc keeps off unless asked.
+
+
 def test_a_failure_frees_the_connection_and_a_lost_one_is_named():
     for lost, expected in ((False, ValueError), (True, ConnectionError)):
         fake, events = connector("pyodbc", lost=lost)
