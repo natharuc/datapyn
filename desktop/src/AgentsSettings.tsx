@@ -79,7 +79,7 @@ export function AgentsSettings({ controller = connections, query = "" }: { contr
     {error && <p role="alert" className="form-error">{t(error)}</p>}
     {access && wanted(ALLOW) && <div className="settings-fields">
       <label className="checkbox-label"><input type="checkbox" checked={access.enabled} onChange={event => change({ enabled: event.target.checked })}/>{t(ALLOW)}</label>
-      <p className="form-hint">{t("Eles só leem, e só o que você liberar. Senhas e endereços de servidor não aparecem para eles. O que for lido vai para o serviço de IA que você usa.")}</p>
+      <p className="form-hint">{t("Eles só leem, e só o que você liberar. O DataPyn não mostra a eles senhas nem endereços de servidor. O que for lido vai para o serviço de IA que você usa.")}</p>
     </div>}
     {access && (every.length > 0 || wanted(CONNECTIONS)) && <div className="agents-block">
       <h3>{t(CONNECTIONS)}</h3>

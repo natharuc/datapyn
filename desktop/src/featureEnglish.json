@@ -523,7 +523,7 @@
   "Clique para inserir no editor. Duplo clique para inspecionar.": "Click to insert into the editor. Double-click to inspect.",
   "Inspecionar {name}": "Inspect {name}",
   "Permitir que agentes de IA consultem suas conexões": "Let AI agents query your connections",
-  "Eles só leem, e só o que você liberar. Senhas e endereços de servidor não aparecem para eles. O que for lido vai para o serviço de IA que você usa.": "They only read, and only what you allow. Passwords and server addresses are not shown to them. What they read goes to the AI service you use.",
+  "Eles só leem, e só o que você liberar. O DataPyn não mostra a eles senhas nem endereços de servidor. O que for lido vai para o serviço de IA que você usa.": "They only read, and only what you allow. DataPyn does not show them passwords or server addresses. What they read goes to the AI service you use.",
   "Conexões liberadas": "Allowed connections",
   "O DataPyn recusa comandos que alteram dados. Para ter certeza também no banco, use um usuário com permissão só de leitura.": "DataPyn refuses commands that change data. To be sure in the database as well, use a user with read-only permission.",
   "Todas as conexões": "All connections",
