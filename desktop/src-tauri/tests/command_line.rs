@@ -55,6 +55,18 @@ fn arguments_output_and_exit_code_cross_unchanged() {
         .status()
         .unwrap();
     assert!(export.success() && state.path().join("one.csv").is_file());
+    // An AppImage moves to its own folder before it starts the program.
+    #[cfg(target_os = "linux")]
+    {
+        let package = std::path::Path::new(env!("CARGO_BIN_EXE_datapyn")).parent();
+        let export = datapyn(state.path())
+            .current_dir(package.unwrap())
+            .env("PWD", state.path())
+            .args(["export", "Memory", "two.csv", "SELECT 2 AS n"])
+            .status()
+            .unwrap();
+        assert!(export.success() && state.path().join("two.csv").is_file());
+    }
 }
 
 #[test]

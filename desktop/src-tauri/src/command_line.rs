@@ -3,6 +3,8 @@
 
 use crate::runtime_location::runtime_command;
 use std::ffi::OsString;
+#[cfg(any(target_os = "linux", test))]
+use std::path::{Path, PathBuf};
 
 /// Run the command line and give back its exit code.
 pub fn run(arguments: impl Iterator<Item = OsString>) -> i32 {
@@ -14,6 +16,11 @@ pub fn run(arguments: impl Iterator<Item = OsString>) -> i32 {
         }
     };
     if let Ok(folder) = std::env::current_dir() {
+        #[cfg(target_os = "linux")]
+        let folder = match std::env::current_exe() {
+            Ok(program) => caller_folder(folder, &program, std::env::var_os("PWD")),
+            Err(_) => folder,
+        };
         command.current_dir(folder);
     }
     command
@@ -26,6 +33,20 @@ pub fn run(arguments: impl Iterator<Item = OsString>) -> i32 {
             eprintln!("DataPyn: {error}");
             1
         }
+    }
+}
+
+/// The files that the person names are in this folder. An AppImage moves to its
+/// own folder before it starts the program, and then only PWD still tells.
+#[cfg(any(target_os = "linux", test))]
+fn caller_folder(current: PathBuf, program: &Path, shell: Option<OsString>) -> PathBuf {
+    match shell.map(PathBuf::from) {
+        Some(folder)
+            if program.starts_with(&current) && folder.is_absolute() && folder.is_dir() =>
+        {
+            folder
+        }
+        _ => current,
     }
 }
 
@@ -48,4 +69,25 @@ fn hand_over(mut command: std::process::Command) -> std::io::Result<i32> {
     // An agent ends its servers by force. The runtime must not outlive this.
     let _job = crate::windows_job::Job::assign(&child).ok();
     Ok(child.wait()?.code().unwrap_or(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_paths_belong_to_the_caller_even_from_an_app_image() {
+        let (person, package) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (person, inside) = (person.path().to_path_buf(), package.path().join("usr"));
+        let program = inside.join("bin/datapyn-desktop");
+        let folder = |current: &Path, shell: Option<&str>| {
+            caller_folder(current.to_path_buf(), &program, shell.map(OsString::from))
+        };
+        assert_eq!(folder(&inside, person.to_str()), person);
+        // Elsewhere the current folder is the right one, and PWD may be old.
+        assert_eq!(folder(&person, package.path().to_str()), person);
+        for unusable in [None, Some("."), Some("/no/such/folder")] {
+            assert_eq!(folder(&inside, unusable), inside);
+        }
+    }
 }
