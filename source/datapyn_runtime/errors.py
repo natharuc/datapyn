@@ -27,6 +27,8 @@ _SENSITIVE = re.compile(
     r"\b(?:password|pwd|access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|"
     r"api[_ -]?key|account[_ -]?key|authorization|connection[_ -]?string)[\"']?\s*[:=]\s*"
     r"(?:\{[^}]*\}|\"[^\"]*\"|'[^']*'|[^;\s,]+)", re.I)
+# From SQLAlchemy and from the entity details. Their argument is only the name of the object.
+_MISSING_OBJECT = {"NoSuchTableError", "EntityNotFoundError"}
 _INTERNAL_LOGGERS = ("src.", "datapyn_runtime", "sqlalchemy", "databricks", "pyodbc", "pytds",
                      "pymysql", "pymongo", "psycopg", "paramiko", "azure", "urllib3", "requests")
 
@@ -95,6 +97,8 @@ def _primary(error):
 def _provider_message(error):
     if isinstance(error, SyntaxError):
         return _safe_text(error.msg)
+    if type(error).__name__ in _MISSING_OBJECT and _arguments(error):
+        return _safe_text(_arguments(error)[0])
     pieces = []
     for value in _arguments(error):
         if not isinstance(value, str) or re.fullmatch(r"[0-9A-Z]{5}", value):
@@ -115,6 +119,8 @@ def _provider_message(error):
 
 
 def _category(error, primary, message, language):
+    if type(primary).__name__ in _MISSING_OBJECT and language != "python":
+        return "not_found"
     code = exception_code(error)
     values = [safe_exception_attribute(primary, "sqlstate", ""), safe_exception_attribute(primary, "pgcode", "")]
     values.extend(value for value in _arguments(primary) if isinstance(value, str))

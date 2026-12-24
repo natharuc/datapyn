@@ -65,6 +65,7 @@ describe("Messages that arrive ready-made",()=>{
     expect(english("Dados inválidos: SQL MongoDB: filtro Like não suportado. Use SELECT, campos, WHERE, ORDER BY e LIMIT/OFFSET."))
       .toBe("Invalid data: MongoDB SQL: unsupported filter Like. Use SELECT, fields, WHERE, ORDER BY and LIMIT/OFFSET.");
     expect(english("Não foi possível reconectar: Acesso negado: login failed for 'loja'")).toBe("Could not reconnect: Access denied: login failed for 'loja'");
+    expect(english("Objeto não encontrado: main.clientes")).toBe("Object not found: main.clientes");
     expect(english("Erro no Python: NameError: name 'x' is not defined (linha 3)")).toBe("Python error: NameError: name 'x' is not defined (line 3)");
   });
   it("shows the English errors of the runtime in Portuguese",()=>{

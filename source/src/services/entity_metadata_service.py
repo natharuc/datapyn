@@ -16,6 +16,14 @@ from .entity_metadata_types import build_display_data_type, column_metadata, int
 
 logger = logging.getLogger(__name__)
 
+
+class EntityNotFoundError(ValueError):
+    """Its argument is only the name, for an interface that has its own words."""
+
+    def __str__(self):
+        return f"Entity not found: {self.args[0]}"
+
+
 RECOVERABLE_METADATA_ERROR_TOKENS = (
     "permission denied",
     "does not have permission",
@@ -464,7 +472,7 @@ class EntityMetadataService:
             )
         )
         if not resolved:
-            raise ValueError(f"Entity not found: {entity_name}")
+            raise EntityNotFoundError(entity_name)
 
         schema_name = str(resolved["schema_name"])
         resolved_name = str(resolved["entity_name"])
@@ -595,7 +603,7 @@ class EntityMetadataService:
             )
 
         if not resolved:
-            raise ValueError(f"Entity not found: {entity_name}")
+            raise EntityNotFoundError(entity_name)
 
         schema_name = str(resolved["schema_name"])
         resolved_name = str(resolved["entity_name"])
@@ -774,7 +782,7 @@ class EntityMetadataService:
                 resolved.setdefault("size_bytes", None)
 
         if not resolved:
-            raise ValueError(f"Entity not found: {entity_name}")
+            raise EntityNotFoundError(entity_name)
 
         schema_name = str(resolved["schema_name"])
         resolved_name = str(resolved["entity_name"])
@@ -917,7 +925,7 @@ class EntityMetadataService:
             )
         )
         if not resolved:
-            raise ValueError(f"Entity not found: {entity_name}")
+            raise EntityNotFoundError(entity_name)
 
         schema_name = str(resolved["schema_name"])
         resolved_name = str(resolved["entity_name"])

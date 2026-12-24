@@ -65,6 +65,28 @@ def test_sqlite_dashboard_reads_declared_types_constraints_and_no_application_ro
     json.dumps(details, allow_nan=False)
 
 
+def test_a_missing_table_is_named_as_not_found(connector):
+    from datapyn_runtime.errors import serialize_runtime_error
+    with pytest.raises(Exception) as caught:
+        ObjectExplorer(connector).details({"name": "clientes", "schema": "main"})
+    error = serialize_runtime_error(caught.value)
+    assert error["error_info"]["category"] == "not_found"
+    assert error["message"] == "Objeto não encontrado: main.clientes"
+
+
+@pytest.mark.parametrize("db_type", ["sqlserver", "postgresql", "mysql", "mariadb", "databricks"])
+def test_the_catalog_of_every_database_names_the_missing_object(db_type):
+    from types import SimpleNamespace
+    import pandas as pd
+    from datapyn_runtime.errors import serialize_runtime_error
+    empty = SimpleNamespace(db_type=db_type, execute_query=lambda query: pd.DataFrame(), change_database=lambda target: None)
+    for name in ("clientes", "NOTAS"):  # Five capital letters look like a SQLSTATE.
+        with pytest.raises(ValueError, match=f"^Entity not found: {name}$") as caught:
+            EntityMetadataService().fetch_entity_info(empty, quote(db_type, "loja", name))
+        error = serialize_runtime_error(caught.value)
+        assert (error["error_info"]["category"], error["message"]) == ("not_found", f"Objeto não encontrado: {name}")
+
+
 def test_dashboard_cache_and_refresh_only_reload_the_requested_entity(connector):
     explorer = ObjectExplorer(connector)
     details = explorer.details({"name": "child"})
