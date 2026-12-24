@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {getLocale,localizedSearch,setLocale,subscribeLocale,translate,translateCount} from "./i18n";
 afterEach(()=>{setLocale("pt-BR");vi.unstubAllGlobals();});
@@ -60,6 +61,12 @@ describe("Messages that arrive ready-made",()=>{
     expect(translate("Aberto: Rows",{},"pt-BR")).toBe("Aberto: Rows");
     const startup=(error:string)=>english(`Não foi possível iniciar o ambiente Python. ${error}`);
     expect(["","O runtime Python foi encerrado."].map(startup)).toEqual(["The Python environment could not be started.","The Python environment could not be started. The Python runtime has stopped."]);
+  });
+  it("translates every startup step that the desktop host may report",()=>{
+    const read=(path:string)=>readFileSync(new URL(path,import.meta.url),"utf8");
+    const message=read("../src-tauri/src/runtime.rs").match(/format!\("([^"]*\{description\}[^"]*)"\)/)![1];
+    const reported=[...read("../src-tauri/src/runtime_startup_progress.rs").matchAll(/=> \("\w+", "([^"]+)"\)/g)].map(([,step])=>message.replace("{description}",step));
+    expect(reported).toHaveLength(5);expect(reported.filter(text=>english(text) === text)).toEqual([]);
   });
   it("translates the title and the reason of a runtime error",()=>{
     expect(english("Dados inválidos: SQL MongoDB: filtro Like não suportado. Use SELECT, campos, WHERE, ORDER BY e LIMIT/OFFSET."))
