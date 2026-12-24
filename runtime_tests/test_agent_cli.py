@@ -77,6 +77,15 @@ def test_tables_are_for_people(datapyn, capsys):
     assert datapyn("query", "Loja", "SELECT id FROM itens WHERE id < 0", "--table") == "id\n--\n"
 
 
+def test_a_stored_text_never_commands_the_terminal(datapyn, folder):
+    with sqlite3.connect(folder / "loja.db") as database:
+        database.execute('CREATE VIEW "v\x1b[2J" AS\r\n\tSELECT 1 AS "a\x1b[31m" -- \x1b]0;x\x07 \x9b1m')
+    database.close()
+    described = datapyn("describe", "Loja", "v\x1b[2J", "--table")
+    assert not set(described) & set("\x1b\x07\x9b\r") and "AS\n\tSELECT 1" in described
+    assert "\x1b" not in datapyn("query", "Loja", "--file", "a\x1b[31m.sql", expected=1)
+
+
 def test_a_partial_result_says_so_outside_the_data(folder, capsys):
     assert agent_cli.main(["query", "Loja", "SELECT id FROM itens"]) == 0
     output = capsys.readouterr()

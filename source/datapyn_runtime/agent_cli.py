@@ -25,6 +25,7 @@ DEFAULT_ROWS = 100
 WIDEST_CELL = 60
 MAX_SQL_BYTES = 4 * 1024 * 1024
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+_CONTROL_IN_LINES = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]+")
 _ARGPARSE_PORTUGUESE = {
     "usage: ": "uso: ", "positional arguments": "argumentos", "options": "opções",
     "show this help message and exit": "mostra esta ajuda",
@@ -161,9 +162,14 @@ def _shown(value):
     return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
 
 
+def _plain(value):
+    """A stored text must not command the terminal. Its lines and tabs stay."""
+    return _CONTROL_IN_LINES.sub(" ", value.replace("\r\n", "\n"))
+
+
 def _write_table(columns, rows, output):
     def short(value):
-        value = _CONTROL.sub(" ", _shown(value))  # A stored value must not command the terminal.
+        value = _CONTROL.sub(" ", _shown(value))
         return value if len(value) <= WIDEST_CELL else value[:WIDEST_CELL - 1] + "…"
     lines = [[short(value) for value in row] for row in rows]
     names = [short(name) for name in columns]
@@ -197,7 +203,7 @@ def _table_of(entries, names):
 def _describe(result, form, output):
     if form != "table":
         return _write(*_table_of(result["columns"], ("name", "type", "nullable", "default", "comment")), form, output)
-    output.write(".".join(filter(None, (result.get("schema"), result["table"]))) + f"  ({result['type']})\n")
+    output.write(_plain(".".join(filter(None, (result.get("schema"), result["table"]))) + f"  ({result['type']})\n"))
     if result.get("comment"):
         output.write(_CONTROL.sub(" ", result["comment"]) + "\n")
     output.write("\n")
@@ -212,13 +218,13 @@ def _describe(result, form, output):
         details.append(text("Índice: ", "Index: ") + f"{index['name']} ({', '.join(map(str, index['columns']))})"
                        + (text(" único", " unique") if index["unique"] else ""))
     if details:
-        output.write("\n" + "\n".join(details) + "\n")
+        output.write(_plain("\n" + "\n".join(details) + "\n"))
     if result.get("definition"):
-        output.write("\n" + result["definition"].rstrip() + "\n")
+        output.write(_plain("\n" + result["definition"].rstrip() + "\n"))
 
 
 def _notice(message):
-    print(message, file=sys.stderr)
+    print(_plain(message), file=sys.stderr)  # The error of a server may quote a stored value.
 
 
 def _status(version, output):
