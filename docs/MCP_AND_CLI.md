@@ -68,8 +68,8 @@ não por tabela.
 | Tamanho de uma resposta do MCP | 40.000 caracteres | Fixo |
 
 Quando há mais linhas, a resposta diz que está incompleta. A exportação para arquivo
-não tem limite de linhas e pode levar pelo menos 10 minutos. Ela nunca substitui um
-arquivo existente.
+não tem limite de linhas e tem no mínimo 10 minutos para terminar. Ela nunca substitui
+um arquivo existente.
 
 ## No terminal
 
