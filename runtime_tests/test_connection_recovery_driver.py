@@ -20,6 +20,9 @@ from test_sql_command_feedback_connector import Result, connector_for
 @pytest.mark.parametrize("dialect,error,expected", [
     ("sqlserver", pyodbc.OperationalError("08S01", "link failed"), True),
     ("sqlserver", pyodbc.InterfaceError("08003", "not open"), True),
+    ("sqlserver", pyodbc.OperationalError("08S01", "[08S01] [Microsoft][ODBC Driver 18 for SQL Server]SSL Provider: Closed by the remote host.\r\n (10054)"), True),
+    ("sqlserver", pyodbc.OperationalError("08001", "[08001] [Microsoft][ODBC Driver 18 for SQL Server]SSL Provider: Closed by the remote host.\r\n (10054)"), True),
+    ("sqlserver", pyodbc.OperationalError("08001", "[08001] [Microsoft][ODBC Driver 18 for SQL Server]SSL Provider: No common algorithm.\r\n (-2146893007)"), False),
     ("sqlserver", pyodbc.OperationalError("HYT00", "statement timeout"), False),
     ("sqlserver", pyodbc.Error("HY010", "function sequence error"), False),
     ("sqlserver", pyodbc.Error("HY008", "cancelled"), False),

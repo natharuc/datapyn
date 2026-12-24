@@ -638,6 +638,7 @@
   "Erro no Python": "Python error",
   "Tempo limite excedido": "Time limit exceeded",
   "Conexão interrompida": "Connection interrupted",
+  "Não foi possível conectar": "Could not connect",
   "Falha de autenticação": "Authentication failed",
   "Operação cancelada": "Operation cancelled",
   "Acesso negado": "Access denied",

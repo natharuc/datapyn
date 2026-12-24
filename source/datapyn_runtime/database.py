@@ -10,6 +10,7 @@ from copy import deepcopy
 from contextlib import contextmanager
 import hashlib
 import json
+import re
 import time
 
 
@@ -21,11 +22,29 @@ class PendingTransactionError(ConnectionError):
 
 
 class ConnectionUnavailableError(ConnectionError):
+    """Nothing was open yet, so nothing was interrupted. The cause has the driver's reason."""
     code = "connection_unavailable"
 
-    def __init__(self, error):
-        super().__init__(f"Não foi possível estabelecer a conexão: {type(error).__name__}: {error}")
-        self.details = {"retryable": True}
+    def __init__(self, message, *, retryable):
+        super().__init__(message)
+        self.details = {"retryable": retryable}
+
+
+def _unanswered(config):
+    """Say where the connection was going, as the person wrote it."""
+    from .database_capabilities import DOCUMENT_DATABASES
+    kind, port = str(config.get("db_type", "")).lower(), None
+    if kind == "mongodb" or kind == "cosmosdb" and config.get("cosmos_api") == "mongodb":
+        server = re.split(r"[/?]", str(config.get("mongodb_uri") or "").partition("://")[2])[0]
+    elif kind in DOCUMENT_DATABASES:
+        server = str(config.get("endpoint") or "")
+    else:
+        server = str(config.get("host") or "").strip() or "localhost"
+        # LocalDB has no port, and the driver ignores the one of the form.
+        port = None if "(localdb)" in server.lower() else config.get("port")
+    if port:
+        return f"O servidor {server} não atendeu na porta {port}. Confira se o serviço está no ar e verifique o endereço, a porta e a rede."
+    return f"O servidor {server} não atendeu. Confira se o serviço está no ar e verifique o endereço e a rede."
 
 
 def pending_transaction(connector):
@@ -202,6 +221,19 @@ def current_tunnel_config(config):
 
 def connect(config: dict):
     config = current_tunnel_config(config)
+    try:
+        return _open(config)
+    except Exception as error:
+        from src.database.connection_recovery import ConnectionLostError, classify_connection_error, server_unreachable
+        db_type = config.get("db_type", "")
+        # The tunnel has its own messages, about the SSH server or beyond it.
+        if str(getattr(error, "code", "")).startswith("ssh_") or not server_unreachable(error, db_type):
+            raise
+        reason = error.__cause__ if isinstance(error, ConnectionLostError) else error
+        raise ConnectionUnavailableError(_unanswered(config), retryable=classify_connection_error(error, db_type)) from reason
+
+
+def _open(config):
     os.environ.setdefault("DATAPYN_SHARED_PARAMETER_DELIMITER", "{{name}}")
     db_type = str(config.get("db_type", "")).lower()
     from .database_capabilities import DOCUMENT_DATABASES
@@ -373,7 +405,10 @@ class ConnectorPool:
                 if not classify_connection_error(error, config.get("db_type", "")):
                     raise
                 if attempt:
-                    raise ConnectionUnavailableError(error) from error
+                    if isinstance(error, ConnectionUnavailableError):
+                        raise
+                    # The SSH tunnel fell while the connection was being opened.
+                    raise ConnectionUnavailableError(str(error), retryable=True) from error
                 time.sleep(0.2)
 
     def _recover_key(self, key, params, *, acknowledge=False, force=False):
@@ -423,7 +458,10 @@ class ConnectorPool:
                     time.sleep(0.2)
                     continue
                 from .errors import error_summary, format_error
-                outcome.update(phase="error", error=f"Não foi possível reconectar: {error_summary(format_error(error))}",
+                info = format_error(error)
+                # Its title also says that it was not possible to connect.
+                reason = info["message"] if isinstance(error, ConnectionUnavailableError) else error_summary(info)
+                outcome.update(phase="error", error=f"Não foi possível reconectar: {reason}",
                                duration_ms=round((time.perf_counter() - started) * 1000, 3))
                 self._recovery_cooldowns[key] = (time.monotonic() + 3, dict(outcome))
                 self._recovery_event(outcome, params)

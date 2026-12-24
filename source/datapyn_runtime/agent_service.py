@@ -495,6 +495,9 @@ class AgentService:
         """What went wrong, without the address or the user of the connection."""
         if isinstance(error, (AgentError, AgentAccessError)):
             return str(error)
+        if getattr(error, "code", "") == "connection_unavailable":
+            return text("O servidor desta conexão não atendeu. Confira se o serviço está no ar e verifique o endereço e a rede.",
+                        "The server of this connection did not answer. Check that the service is running, and check the address and the network.")
         from .errors import format_error
         try:
             config = self._catalog(target.folder)._find("connections", target.identifier)["config"]

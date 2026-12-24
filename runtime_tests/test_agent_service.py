@@ -262,6 +262,28 @@ def test_errors_never_show_where_the_connection_goes(folder):
         assert private not in message
 
 
+@pytest.mark.parametrize("locale,message", [
+    ("pt-BR", "O servidor desta conexão não atendeu. Confira se o serviço está no ar e verifique o endereço e a rede."),
+    ("en-US", "The server of this connection did not answer. Check that the service is running, and check the address and the network."),
+])
+def test_a_server_that_does_not_answer_is_not_named_to_the_agent(folder, locale, message):
+    from datapyn_runtime.database import ConnectionUnavailableError
+    catalog = json.loads((folder / "connections.json").read_text(encoding="utf-8"))
+    catalog["connections"].append({"id": "pg", "name": "Remota", "config": {
+        "db_type": "postgresql", "host": "db.interno.test", "port": 5432, "username": "usuario.app", "database": "vendas"}})
+    (folder / "connections.json").write_text(json.dumps(catalog), encoding="utf-8")
+    write_access({"connections": ["pg"], "locale": locale}, folder)
+
+    def refuse(config):
+        raise ConnectionUnavailableError("O servidor db.interno.test não atendeu na porta 5432.", retryable=False) from OSError("10.1.2.3")
+    service = AgentService(channel="mcp", connect=refuse, workspace=lambda: folder)
+    with pytest.raises(AgentError) as caught:
+        service.query("Remota", "SELECT 1")
+    assert str(caught.value) == message
+    recorded = json.dumps(agent_activity.recent(folder), ensure_ascii=False)
+    assert message in recorded and "db.interno.test" not in recorded and "10.1.2.3" not in recorded
+
+
 def test_another_database_does_not_inherit_the_saved_schema(folder):
     catalog = json.loads((folder / "connections.json").read_text(encoding="utf-8"))
     catalog["connections"].append({"id": "ms", "name": "ERP", "config": {

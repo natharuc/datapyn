@@ -34,6 +34,14 @@ _NETWORK_ERRNOS = {errno.EPIPE, errno.ECONNRESET, errno.ECONNABORTED, errno.ENOT
 _SQLSTATE = re.compile(r"^(?:\[)?([A-Z0-9]{5})(?:\]|$)|\bSQLSTATE\s*[:=]?\s*\[?([A-Z0-9]{5})", re.I)
 _CANCEL_STATES = {"HY008", "57014"}
 _POSTGRES_SHUTDOWN = {"57P01", "57P02", "57P03"}
+# The server answered, and the encryption failed. ODBC gives the text of Windows, in its
+# language, with a negative number. A socket that was closed has a positive one.
+_ENCRYPTION_FAILED = re.compile(
+    r"certificate verify failed|certificate verification failed|hostname mismatch|self signed certificate"
+    r"|unsupported protocol|wrong version number|\[08001\][^;]*ssl provider: [^;]*\(-\d+\)")
+# libpq has no code for a server that is not there, only a line for each of its addresses.
+_POSTGRES_UNREACHABLE = ("could not translate host name", "connection refused", "connection timed out", "timeout expired",
+                         "no route to host", "network is unreachable", "host is unreachable")
 
 
 def _message(error):
@@ -110,8 +118,7 @@ def classify_connection_error(error, db_type=""):
     dialect = str(db_type or "").lower()
     chain = list(_error_chain(error))
     for item in chain:
-        if isinstance(item, ssl.SSLCertVerificationError) or any(token in _message(item) for token in (
-                "certificate verify failed", "certificate verification failed", "hostname mismatch", "self signed certificate")):
+        if isinstance(item, ssl.SSLCertVerificationError) or _ENCRYPTION_FAILED.search(_message(item)):
             return False
         code = getattr(item, "code", "")
         if isinstance(code, str) and code.startswith(("transaction_", "destructive_sql_")):
@@ -142,7 +149,7 @@ def classify_connection_error(error, db_type=""):
         if isinstance(item, ConnectionLostError):
             return True
         code = getattr(item, "code", "")
-        if code == "ssh_connection_lost":
+        if code == "ssh_connection_lost" or code == "connection_unavailable" and getattr(item, "details", None) == {"retryable": True}:
             return True
         if isinstance(item, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
             return True
@@ -184,4 +191,23 @@ def classify_connection_error(error, db_type=""):
                 "session is closed", "invalid_handle.session_closed", "invalid_handle.session_changed",
                 "invalid_session_id", "session not found", "cannot create cursor from closed connection")):
             return True
+    return False
+
+
+def server_unreachable(error, db_type=""):
+    """Whether a connection that was still being opened found nobody to talk to.
+
+    A timeout says so here, while on an open connection it is an ordinary
+    failure of a statement. Never use this to replace a live session.
+    """
+    if classify_connection_error(error, db_type):
+        return True
+    dialect = str(db_type or "").lower()
+    for item in _error_chain(error):
+        if dialect == "sqlserver" and (isinstance(item, TimeoutError) or item.args[:1] == ("HYT00",)):
+            return True
+        if dialect == "postgresql" and type(item).__module__.startswith("psycopg2"):
+            # "localhost" has two addresses. One can refuse while the other answers.
+            lines = [line for line in _message(item).splitlines() if line[:1].strip()]
+            return bool(lines) and all(any(reason in line for reason in _POSTGRES_UNREACHABLE) for line in lines)
     return False

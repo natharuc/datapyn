@@ -65,6 +65,12 @@ describe("Messages that arrive ready-made",()=>{
     expect(english("Dados inválidos: SQL MongoDB: filtro Like não suportado. Use SELECT, campos, WHERE, ORDER BY e LIMIT/OFFSET."))
       .toBe("Invalid data: MongoDB SQL: unsupported filter Like. Use SELECT, fields, WHERE, ORDER BY and LIMIT/OFFSET.");
     expect(english("Não foi possível reconectar: Acesso negado: login failed for 'loja'")).toBe("Could not reconnect: Access denied: login failed for 'loja'");
+    const offline="O servidor db.exemplo não atendeu na porta 1433. Confira se o serviço está no ar e verifique o endereço, a porta e a rede.";
+    const answer="The server db.exemplo did not answer on port 1433. Check that the service is running, and check the address, the port and the network.";
+    expect(english(`Não foi possível conectar: ${offline}`)).toBe(`Could not connect: ${answer}`);
+    expect(english(`Conexão interrompida: Não foi possível reconectar: ${offline}`)).toBe(`Connection interrupted: Could not reconnect: ${answer}`);
+    expect(english("O servidor https://busca.exemplo:9200 não atendeu. Confira se o serviço está no ar e verifique o endereço e a rede."))
+      .toBe("The server https://busca.exemplo:9200 did not answer. Check that the service is running, and check the address and the network.");
     expect(english("Objeto não encontrado: main.clientes")).toBe("Object not found: main.clientes");
     expect(english("Erro no Python: NameError: name 'x' is not defined (linha 3)")).toBe("Python error: NameError: name 'x' is not defined (line 3)");
   });

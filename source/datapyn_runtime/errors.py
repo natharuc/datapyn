@@ -200,7 +200,11 @@ def _format_error(error, *, language=None):
             if extra not in previous_messages:
                 details.append(f"{type(item).__name__}: {extra}")
                 previous_messages.add(extra)
-    return {"category": category, "title": _TITLES[category], "message": message[:8192],
+    title = _TITLES[category]
+    if exception_code(error) == "connection_unavailable":
+        # The summary says where the connection was going, and the details keep the driver's reason.
+        category, title, message = "network", "Não foi possível conectar", _safe_text(error)
+    return {"category": category, "title": title, "message": message[:8192],
             "technical_details": "\n".join(details)[:32_768]}
 
 
@@ -266,7 +270,7 @@ def _serialize_runtime_error(error, *, default_code="operation_failed", language
         fields = {"acknowledgement_required", "submitted", "session_state_lost"}
         result["details"] = {key: value for key, value in details.items() if key in fields and isinstance(value, bool)}
     elif code == "connection_unavailable":
-        result["details"] = {"retryable": True}
+        result["details"] = {"retryable": isinstance(details, dict) and details.get("retryable") is True}
     return result
 
 
