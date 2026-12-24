@@ -29,8 +29,9 @@ fecha as conexões que ele estiver usando.
 | `query` | Executa uma consulta e devolve as primeiras linhas |
 | `export_query` | Salva todas as linhas em um arquivo `.csv`, `.parquet` ou `.xlsx` novo |
 
-O agente não recebe senha, usuário nem endereço de servidor. O DataPyn também tira
-esses dados das mensagens de erro.
+O DataPyn não passa ao agente a senha, o usuário nem o endereço do servidor, e tira
+esses dados das mensagens de erro. Uma consulta ainda pode perguntar ao próprio banco
+o nome do servidor e o usuário conectado.
 
 O que o agente lê vai para o serviço de IA que você usa com ele. Libere só as
 conexões cujos dados podem sair do computador.

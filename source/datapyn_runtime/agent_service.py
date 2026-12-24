@@ -16,13 +16,13 @@ import json
 import os
 from pathlib import Path
 import queue
-import re
 import threading
 import time
 import unicodedata
 
 from . import agent_activity
 from .agent_access import AgentAccessError, active_workspace, read_access, text, use_language
+from .agent_privacy import without_address
 from .agent_sql import read_only_sql
 from .connection_catalog import ConnectionCatalog
 from .database_capabilities import DOCUMENT_DATABASES
@@ -496,15 +496,11 @@ class AgentService:
         if isinstance(error, (AgentError, AgentAccessError)):
             return str(error)
         from .errors import format_error
-        message = format_error(error)["message"]
         try:
             config = self._catalog(target.folder)._find("connections", target.identifier)["config"]
         except KeyError:
             config = {}
-        private = [str(config.get(field) or "") for field in ("host", "username", "mongodb_uri", "http_path")]
-        for value in sorted((value for value in private if len(value) > 2), key=len, reverse=True):
-            message = re.sub(re.escape(value), "***", message, flags=re.IGNORECASE)
-        return re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "***", message)[:4_000]
+        return without_address(format_error(error)["message"], config)
 
     def _ask(self, action, target, operation, *, call=None, seconds, sql=""):
         """Run in the thread of the connection, and note it for the person."""
