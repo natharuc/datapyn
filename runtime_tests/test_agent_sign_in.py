@@ -35,9 +35,9 @@ def app(request, monkeypatch, tmp_path):
             "db_type": "sqlserver", "host": SERVER, "port": 1433, "database": "fixture", "username": "person@example.invalid",
             "sqlserver_auth_mode": "entra_mfa", "driver": "ODBC Driver 18 for SQL Server"}},
         {"id": "warehouse", "name": "Warehouse", "config": {
-            "db_type": "databricks", "host": WAREHOUSE, "port": 443, "database": "spark_catalog", "schema": "mag_bronze",
+            "db_type": "databricks", "host": WAREHOUSE, "port": 443, "database": "spark_catalog", "schema": "sales",
             "http_path": "/sql/1.0/warehouses/fixture"}}]}), encoding="utf-8")
-    write_access({"enabled": True, "connections": ["server", "warehouse"]}, folder)
+    write_access({"enabled": True, "connections": ["server", "warehouse"], "locale": "en-US"}, folder)
 
     def run(action):
         with monkeypatch.context() as process:
@@ -104,7 +104,7 @@ def test_databricks_uses_the_sign_in_of_the_app(app, agent, monkeypatch):
     def connect(**options):
         token = options["experimental_oauth_persistence"].read(WAREHOUSE)
         found.append(token and (token.access_token, token.refresh_token))
-        return physical_databricks()
+        return physical_databricks(schema="sales")
     monkeypatch.setattr("databricks.sql.connect", connect)
     assert agent.query("Warehouse", "SELECT 1")["row_count"] == 1
     assert "error" not in agent.execute("Warehouse", "UPDATE orders SET total = 1")
