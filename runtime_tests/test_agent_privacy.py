@@ -39,6 +39,14 @@ def test_the_rest_of_the_message_stays(config, message):
     assert without_address(message, config) == message
 
 
+def test_what_the_agent_wrote_stays():
+    config = {"host": "loja", "username": "app"}
+    message = "Cannot find the user 'maria', because it does not exist. Login failed for user 'app' at 10.0.0.9 or 10.0.0.8, table loja.itens"
+    assert without_address(message, config, "GRANT SELECT ON loja.itens TO maria -- 10.0.0.8") == (
+        "Cannot find the user 'maria', because it does not exist. Login failed for user '***' at *** or 10.0.0.8, table loja.itens")
+    assert "maria" not in without_address(message, config) and "loja" not in without_address(message, config)
+
+
 def test_a_long_message_is_quick_and_short():
     started = time.monotonic()
     for text in ("a." * 200_000, "a-" * 200_000, "1:" * 200_000, "user '" * 60_000):

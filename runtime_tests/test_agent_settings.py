@@ -64,13 +64,13 @@ def unix(monkeypatch, tmp_path):
 def test_the_screen_reads_and_saves_what_agents_may_do(tmp_path, monkeypatch):
     monkeypatch.delenv("DATAPYN_CLI_COMMAND", raising=False)
     first = dispatch("agents.settings.get", {}, tmp_path)
-    assert first == {"enabled": False, "connections": [], "max_rows": 1000, "timeout_seconds": 60, "command": None,
-                     "limits": {"max_rows": {"min": 1, "max": 10000}, "timeout_seconds": {"min": 1, "max": 3600}}}
+    assert first == {"enabled": False, "connections": [], "max_rows": 5_000_000, "timeout_seconds": 600, "command": None,
+                     "limits": {"max_rows": {"min": 1, "max": 5_000_000}, "timeout_seconds": {"min": 1, "max": 86_400}}}
     assert not (tmp_path / FILE_NAME).exists()
     saved = dispatch("agents.settings.set", {"enabled": True, "connections": ["a", "b", "a"], "locale": "en-US", "other": 1}, tmp_path)
     assert saved["enabled"] is True and saved["connections"] == ["a", "b"] and saved["locale"] == "en-US" and "other" not in saved
     dispatch("agents.settings.set", {"max_rows": 5}, tmp_path)
-    assert read_access(tmp_path) == {"enabled": True, "connections": ["a", "b"], "max_rows": 5, "timeout_seconds": 60, "locale": "en-US"}
+    assert read_access(tmp_path) == {"enabled": True, "connections": ["a", "b"], "max_rows": 5, "timeout_seconds": 600, "locale": "en-US"}
     with pytest.raises(ValueError):
         dispatch("agents.settings.set", {"max_rows": 0}, tmp_path)
     assert read_access(tmp_path)["max_rows"] == 5
@@ -79,7 +79,7 @@ def test_the_screen_reads_and_saves_what_agents_may_do(tmp_path, monkeypatch):
 def test_a_damaged_file_shows_access_off_and_can_be_repaired(tmp_path):
     (tmp_path / FILE_NAME).write_text('{"enabled": true, "connections": 3}', encoding="utf-8")
     shown = dispatch("agents.settings.get", {}, tmp_path)
-    assert shown["enabled"] is False and shown["connections"] == [] and shown["max_rows"] == 1000
+    assert shown["enabled"] is False and shown["connections"] == [] and shown["max_rows"] == 5_000_000
     assert dispatch("agents.settings.set", {"connections": ["a"]}, tmp_path)["enabled"] is False
     assert read_access(tmp_path)["connections"] == ["a"]
 
@@ -93,7 +93,7 @@ def test_the_language_of_the_app_is_no_choice_about_access(tmp_path):
     assert settings.read_text(encoding="utf-8") == "{"
     dispatch("agents.settings.set", {"enabled": True, "connections": ["a"]}, tmp_path)
     dispatch("agents.settings.set", {"locale": "en-US"}, tmp_path)
-    assert read_access(tmp_path) == {"enabled": True, "connections": ["a"], "max_rows": 1000, "timeout_seconds": 60, "locale": "en-US"}
+    assert read_access(tmp_path) == {"enabled": True, "connections": ["a"], "max_rows": 5_000_000, "timeout_seconds": 600, "locale": "en-US"}
 
 
 def test_the_activity_is_shown_and_cleared(tmp_path):

@@ -10,6 +10,14 @@ from datapyn_runtime.agent_sql import MAX_SQL, ReadOnlySqlError, read_only_sql
 SQL = ["sqlserver", "postgresql", "mysql", "mariadb", "databricks", "sqlite"]
 
 
+@pytest.mark.parametrize("sql, points", [("DELETE FROM t", True), ("SELECT 1; SELECT 2", True), ("SELECT * FROM t FOR UPDATE", True), ("USE erp", False),
+                                         ("SELECT 'a", False), ("SELECT 1 /* a", False), ("", False)])
+def test_a_refusal_points_to_what_runs_it(sql, points):
+    with pytest.raises(ReadOnlySqlError) as caught:
+        read_only_sql(sql, "sqlserver")
+    assert ("use execute" in str(caught.value)) is points
+
+
 @pytest.mark.parametrize("db_type", SQL)
 @pytest.mark.parametrize("sql", [
     "SELECT 1",

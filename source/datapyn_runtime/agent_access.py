@@ -16,7 +16,10 @@ from .interface_language import LOCALES
 FILE_NAME = "agent_access.json"
 MAX_FILE_BYTES = 256 * 1024
 # name: (lowest, highest, default)
-LIMITS = {"max_rows": (1, 10_000, 1_000), "timeout_seconds": (1, 3_600, 60)}
+LIMITS = {"max_rows": (1, 5_000_000, 5_000_000), "timeout_seconds": (1, 86_400, 600)}
+# The first version of the file always had both limits, chosen or not. These were
+# its defaults, and the highest number of rows that it took.
+_FORMER = {"max_rows": (1_000, 10_000), "timeout_seconds": (60,)}
 
 _locale = None
 
@@ -64,7 +67,10 @@ def read_access(folder=None):
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             raise ValueError
-        return _normalized(json.loads(path.read_text(encoding="utf-8")))
+        value = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(value, dict) and value.get("version") == 1:
+            value = {name: item for name, item in value.items() if item not in _FORMER.get(name, ())}
+        return _normalized(value)
     except ValueError:  # Not JSON, not UTF-8 or not these settings.
         raise ValueError(text(
             "As permissões de agentes estão danificadas. No DataPyn, abra Configurações → MCP e escolha de novo.",
@@ -84,9 +90,11 @@ def write_access(changes, folder=None):
     value = _normalized({**current, **{key: item for key, item in changes.items() if key in known}})
     if changes.keys() <= {"locale"} and not (current and path.is_file()):
         return value  # The app sends its language at every start. That alone is no choice about access.
+    # A limit that nobody changed is left out, so that it follows the default of the app.
+    chosen = {name: item for name, item in value.items() if name not in LIMITS or item != LIMITS[name][2]}
     path.parent.mkdir(parents=True, exist_ok=True)
     with atomic_destination(path) as temporary:
-        temporary.write_text(json.dumps({"version": 1, **value}, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.write_text(json.dumps({"version": 2, **chosen}, ensure_ascii=False, indent=2), encoding="utf-8")
     return value
 
 

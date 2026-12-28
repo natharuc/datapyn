@@ -2,7 +2,7 @@
 
 The app itself reads whole results into a DataFrame. An agent usually wants a
 few rows of a table that may have millions, so here the server sends the rows
-in parts and the statement always ends in a rollback.
+in parts and the statement ends in a rollback.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from contextlib import contextmanager
 import re
 import threading
 
+from .agent_access import text
 from .database import SQLiteConnector
 
 _RETURNS_ROWS = re.compile(r"[\s(]*(?:SELECT|WITH|VALUES|TABLE)\b", re.IGNORECASE)
@@ -20,12 +21,20 @@ _MYSQL = frozenset({"mysql", "mariadb"})
 _SERVER_MARGIN = 5
 
 
+class WriteRefusedError(RuntimeError):
+    """The query calls something that writes, such as a function, and the server did not let it."""
+    code = "read_only_sql"
+
+
 class RowReader:
     def __init__(self, cursor):
         self.cursor = cursor
         self.complete = False
 
     def fetch(self, size):
+        """Up to this many rows. None are left when there are fewer."""
+        if self.complete:
+            return []
         rows = self.cursor.fetchmany(size)
         self.complete = len(rows) < size
         return rows
@@ -89,6 +98,10 @@ def _open(connector, raw, cursor, sql, seconds):
     return cursor
 
 
+def _refused_a_write(connector, error):
+    return getattr(error, "pgcode", None) == "25006" or connector.db_type in _MYSQL and error.args[:1] == (1792,)
+
+
 def _finish(connector, raw, reader):
     """End the statement without downloading the rows nobody asked for."""
     downloads_rest = connector.db_type in _MYSQL or connector.engine.dialect.driver == "datapyn_tds"
@@ -103,8 +116,12 @@ def _finish(connector, raw, reader):
 
 
 @contextmanager
-def read_only_cursor(connector, sql, seconds=None):
-    """Give a RowReader for a statement already accepted by agent_sql."""
+def read_only_cursor(connector, sql, seconds=None, save=False):
+    """Give a RowReader for a statement already accepted by agent_sql.
+
+    With save, keep what a read-only session still lets a query do, such as the
+    notice that a function of PostgreSQL sends.
+    """
     if isinstance(connector, SQLiteConnector):
         connector.connection.execute("PRAGMA query_only = ON")
         cursor = connector.connection.execute(sql)
@@ -126,8 +143,17 @@ def read_only_cursor(connector, sql, seconds=None):
         raw, cursor = connector._begin_cancellable_raw_query()
         reader = RowReader(_open(connector, raw, cursor, sql, seconds))
         yield reader
+        if save:
+            opened, reader = reader, None
+            _finish(connector, raw, opened)
+            if raw.is_valid:
+                connector._commit_automatic(raw)
     except Exception as error:
         connector._raise_if_connection_lost(error)
+        if _refused_a_write(connector, error):
+            raise WriteRefusedError(text(
+                "Esta consulta altera dados, e aqui só se lê. Para rodar, use execute.",
+                "This query changes data, and this only reads. To run it, use execute.")) from error
         raise
     finally:
         try:

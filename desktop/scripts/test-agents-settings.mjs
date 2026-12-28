@@ -9,12 +9,12 @@ const server=await createServer({root,cacheDir:"node_modules/.vite-agents-settin
   response.setHeader("Content-Type","text/html");response.end(await server.transformIndexHtml(route,'<!doctype html><html><body><div id="root"></div><script type="module" src="/tests/agents-settings.fixture.tsx"></script></body></html>'));
 });}}],server:{host:"127.0.0.1",port:0,watch:null,hmr:false}});
 const TEXTS={
-  "pt-BR":{allow:"Permitir que agentes de IA consultem suas conexões",every:"Todas as conexões",connect:"Conectar um agente",copy:"Copiar",copied:"Copiado",terminal:"Usar o comando datapyn no terminal",rows:"Máximo de linhas",time:"Tempo máximo (segundos)",
-    clear:"Limpar",quiet:"O que os agentes consultarem aparece aqui e fica só neste computador.",missing:"O comando datapyn não está disponível nesta instalação.",search:"Pesquisar configurações",path:"O PATH do Windows tem um formato inesperado e não foi alterado.",
-    first:/Consultou · Claude Code · 23\/12\/2026.* · 100 linhas · resultado parcial · 0,41 s/,last:/Listou as tabelas · Terminal · .* · 1 linha · 0,04 s/},
-  "en-US":{allow:"Let AI agents query your connections",every:"All connections",connect:"Connect an agent",copy:"Copy",copied:"Copied",terminal:"Use the datapyn command in the terminal",rows:"Maximum rows",time:"Maximum time (seconds)",
-    clear:"Clear",quiet:"What agents query appears here and stays only on this computer.",missing:"The datapyn command is not available in this installation.",search:"Search settings",path:"The Windows PATH has an unexpected format and was not changed.",
-    first:/Queried · Claude Code · 12\/23\/26.* · 100 rows · partial result · 0\.41 s/,last:/Listed the tables · Terminal · .* · 1 row · 0\.04 s/},
+  "pt-BR":{allow:"Permitir que agentes de IA usem suas conexões",every:"Todas as conexões",connect:"Conectar um agente",copy:"Copiar",copied:"Copiado",terminal:"Usar o comando datapyn no terminal",rows:"Máximo de linhas",time:"Tempo máximo (segundos)",
+    clear:"Limpar",quiet:"O que os agentes fizerem aparece aqui e fica só neste computador.",highest:"Até 5.000.000 linhas por resultado e 86.400 segundos por comando.",missing:"O comando datapyn não está disponível nesta instalação.",search:"Pesquisar configurações",path:"O PATH do Windows tem um formato inesperado e não foi alterado.",
+    first:/Consultou · Claude Code · 23\/12\/2026.* · 100 linhas · resultado parcial · 0,41 s/,changed:/Executou · Claude Code · .* · 3 linhas · 0,02 s/,last:/Listou as tabelas · Terminal · .* · 1 linha · 0,04 s/},
+  "en-US":{allow:"Let AI agents use your connections",every:"All connections",connect:"Connect an agent",copy:"Copy",copied:"Copied",terminal:"Use the datapyn command in the terminal",rows:"Maximum rows",time:"Maximum time (seconds)",
+    clear:"Clear",quiet:"What agents do appears here and stays only on this computer.",highest:"Up to 5,000,000 rows per result and 86,400 seconds per statement.",missing:"The datapyn command is not available in this installation.",search:"Search settings",path:"The Windows PATH has an unexpected format and was not changed.",
+    first:/Queried · Claude Code · 12\/23\/26.* · 100 rows · partial result · 0\.41 s/,changed:/Ran · Claude Code · .* · 3 rows · 0\.02 s/,last:/Listed the tables · Terminal · .* · 1 row · 0\.04 s/},
 };
 let browser;
 await server.listen();
@@ -40,9 +40,12 @@ try{
     await page.waitForFunction(()=>window.__AGENTS_TEST__.calls.filter(call=>call.method==="agents.settings.set").length===6);
     assert.deepEqual(await writes(),[{enabled:true},{connections:["c1"]},{connections:["c1","c2"]},{connections:["c1","c2","c3"]},{connections:["c1","c2","c3","c4"]},{connections:["c3","c4"]}].map(change=>({...change,locale})));
     // Limits are saved when the field is left, inside the range.
-    await page.getByLabel(text.rows,{exact:true}).fill("999999");await page.getByLabel(text.time,{exact:true}).fill("");await page.getByLabel(text.time,{exact:true}).press("Enter");
-    await page.waitForFunction(()=>window.__AGENTS_TEST__.access().max_rows===10000);
-    assert.equal(await page.getByLabel(text.time,{exact:true}).inputValue(),"60");assert.equal((await writes()).length,7);
+    await page.getByText(text.highest,{exact:true}).waitFor();
+    await page.getByLabel(text.rows,{exact:true}).fill("20000");await page.getByLabel(text.time,{exact:true}).fill("");await page.getByLabel(text.time,{exact:true}).press("Enter");
+    await page.waitForFunction(()=>window.__AGENTS_TEST__.access().max_rows===20000);
+    await page.getByLabel(text.rows,{exact:true}).fill("99999999");await page.getByLabel(text.rows,{exact:true}).press("Enter");
+    await page.waitForFunction(()=>window.__AGENTS_TEST__.access().max_rows===5_000_000);
+    assert.equal(await page.getByLabel(text.time,{exact:true}).inputValue(),"600");assert.equal((await writes()).length,8);
     // Every agent gets a text that keeps the path with spaces in one piece.
     const program="C:\\Users\\demo\\AppData\\Local\\DataPyn Tauri\\bin\\datapyn.exe";
     for(const [name,expected] of [["Claude Code",`claude mcp add --transport stdio --scope user datapyn -- "${program}" mcp`],["Codex",`codex mcp add datapyn -- "${program}" mcp`],["Gemini CLI",`gemini mcp add -s user datapyn "${program}" mcp`]]){
@@ -55,7 +58,7 @@ try{
     await box(text.terminal).check();await page.waitForFunction(()=>window.__AGENTS_TEST__.access().command.in_terminal);
     await box(text.terminal).uncheck();await page.waitForFunction(()=>!window.__AGENTS_TEST__.access().command.in_terminal);
     const entries=page.locator(".agents-activity li");
-    assert.match(await entries.first().innerText(),text.first);assert.match(await entries.last().innerText(),text.last);
+    assert.match(await entries.first().innerText(),text.first);assert.match(await entries.nth(1).innerText(),text.changed);assert.match(await entries.last().innerText(),text.last);
     await button(text.clear).click();await page.getByText(text.quiet,{exact:true}).waitFor();
     // The search of the settings finds a connection and nothing else.
     await page.getByLabel(text.search,{exact:true}).fill("caixa");await box("Caixa").waitFor();

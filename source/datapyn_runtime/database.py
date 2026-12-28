@@ -93,6 +93,7 @@ class SQLiteConnector:
         self.connection_params = {"database": database, "host": "", "port": 0, "username": ""}
         self._last_command_results = []
         self.command_result_callback = None
+        self.result_reader = None  # As in DatabaseConnector.
 
     def get_last_command_results(self):
         return [dict(result) for result in self._last_command_results]
@@ -162,7 +163,9 @@ class SQLiteConnector:
                 cursor = self.connection.execute(statement, parameters or {})
                 try:
                     if cursor.description:
-                        results.append(pd.DataFrame.from_records(cursor.fetchall(), columns=[c[0] for c in cursor.description]))
+                        columns = [c[0] for c in cursor.description]
+                        results.append(self.result_reader(cursor, columns) if self.result_reader
+                                       else pd.DataFrame.from_records(cursor.fetchall(), columns=columns))
                     # RETURNING remains tabular and also reports DML completion.
                     if not cursor.description or command_label(statement) in {"INSERT", "UPDATE", "DELETE", "REPLACE"}:
                         self._record_command_result(statement, statement_index, cursor.rowcount)

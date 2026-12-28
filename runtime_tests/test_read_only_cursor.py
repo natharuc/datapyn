@@ -23,7 +23,7 @@ from datapyn_runtime.agent_access import write_access
 from datapyn_runtime.agent_service import AgentError, AgentService, AgentTimeout
 from datapyn_runtime.connection_catalog import ConnectionCatalog
 from datapyn_runtime.database import connect
-from datapyn_runtime.read_only_cursor import read_only_cursor
+from datapyn_runtime.read_only_cursor import WriteRefusedError, read_only_cursor
 
 
 class Wire(socketserver.ThreadingTCPServer):
@@ -242,6 +242,9 @@ def test_postgres_reads_through_a_cursor_in_a_read_only_transaction(server, ask)
     # The same session serves the next one. EXPLAIN cannot be the query of a cursor.
     assert service.query("Base", "EXPLAIN SELECT 1")["rows"] == [["Seq Scan on itens"]]
     assert wire.sessions == 1 and wire.statements[-1] == "ROLLBACK"
+    # With execute, a query is as light, and what the server still lets it do is kept.
+    assert service.execute("Base", "SELECT id FROM itens", max_rows=1)["results"][0]["row_count"] == 1
+    assert wire.statements[-3:] == ['FETCH FORWARD 2 FROM "datapyn_agent"', 'CLOSE "datapyn_agent"', "COMMIT"] and wire.sessions == 1
 
 
 def test_postgres_stops_a_slow_query_on_the_server(ask):
@@ -269,6 +272,25 @@ def test_a_postgres_error_reaches_the_agent_without_the_statement(server, ask):
     assert "segredo" not in str(caught.value)
     assert wire.statements[-1] == "ROLLBACK"
     assert service.query("Base", "SELECT 1", max_rows=1)["row_count"] == 1 and wire.sessions == 1
+
+
+def test_a_function_that_writes_is_refused_and_runs_only_with_execute(server, ask):
+    class OnlyInReading(dict):
+        def items(self):
+            return super().items() if any(sql == "SET TRANSACTION READ ONLY" for sql in wire.statements[-4:]) else ()
+    wire = server(PostgresHandler)
+    wire.refuse = OnlyInReading({"from grava()": ("C25006", "Mcannot execute INSERT in a read-only transaction")})
+    service = ask(wire, "postgresql")
+    with pytest.raises(AgentError, match="Esta consulta altera dados, e aqui só se lê. Para rodar, use execute."):
+        service.query("Base", "SELECT 1 FROM grava()")
+    assert service.execute("Base", "SELECT 1 FROM grava()")["results"][0]["rows"] == [["on"]]
+    # It runs once, in a session of its own and with no transaction around it.
+    own = wire.statements[len(wire.statements) - wire.statements[::-1].index("ROLLBACK"):]
+    assert own[-1] == "SELECT 1 FROM grava()" and own.count("SELECT 1 FROM grava()") == 1 and "BEGIN" not in own
+    # And the one that reads is still there, and still only reads.
+    sessions = wire.sessions
+    assert service.query("Base", "SELECT 1", max_rows=1)["row_count"] == 1
+    assert "SET TRANSACTION READ ONLY" in wire.statements[-7:] and wire.statements[-1] == "ROLLBACK" and wire.sessions == sessions
 
 
 def test_mysql_stops_the_download_with_the_rows_it_wants(server, ask):
@@ -363,8 +385,16 @@ def test_the_other_drivers_end_a_partial_read_their_own_way(driver, stopped):
 
     fake, events = connector(driver)
     with read_only_cursor(fake, "SELECT a FROM t") as reader:
-        assert len(reader.fetch(9)) == 5 and reader.complete is True
+        assert len(reader.fetch(9)) == 5 and reader.complete is True and reader.fetch(9) == []
     assert "invalidate" not in events
+
+
+@pytest.mark.parametrize("db_type, error, refused", [
+    ("mysql", (1792, "Cannot execute statement in a READ ONLY transaction."), True), ("mariadb", (1792, "x"), True),
+    ("mysql", (1064, "syntax"), False), ("sqlserver", (1792, "x"), False)])
+def test_only_the_refusal_of_a_change_sends_to_execute(db_type, error, refused):
+    assert module._refused_a_write(SimpleNamespace(db_type=db_type), Exception(*error)) is refused
+    assert WriteRefusedError.code == "read_only_sql"
 
 
 @pytest.mark.parametrize("fails", [False, True])

@@ -122,15 +122,16 @@ Site e documentacao publica: [datapyn.page](https://datapyn.page)
 
 ## MCP e linha de comando
 
-Agentes de IA (Claude, Codex, Cursor, Copilot, Gemini e outros) consultam as conexões salvas no DataPyn pelo servidor MCP do aplicativo. No terminal, o comando `datapyn` faz o mesmo. Os dois só leem e só alcançam as conexões que você liberar em **Configurações → MCP**; o acesso começa desligado.
+Agentes de IA (Claude, Codex, Cursor, Copilot, Gemini e outros) consultam e alteram os bancos salvos no DataPyn pelo servidor MCP do aplicativo. No terminal, o comando `datapyn` faz o mesmo. Os dois só alcançam as conexões que você liberar em **Configurações → MCP** e podem nelas o que o usuário da conexão pode; o acesso começa desligado.
 
 ```powershell
 datapyn connections
 datapyn tables Vendas --search pedido
 datapyn query Vendas "SELECT status, count(*) AS total FROM Pedidos GROUP BY status"
+datapyn execute Vendas "UPDATE Pedidos SET status = 'pago' WHERE id = 7"
 ```
 
-Como ligar, conectar cada agente e o que protege os seus bancos: [MCP e linha de comando](docs/MCP_AND_CLI.md).
+Como ligar, conectar cada agente e limitar o que ele pode fazer: [MCP e linha de comando](docs/MCP_AND_CLI.md).
 
 ---
 

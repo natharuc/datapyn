@@ -96,8 +96,12 @@ _SEQUENCE_READ = re.compile(r"\bNEXT\s+VALUE\s+FOR\b", re.IGNORECASE)
 _BATCH_SEPARATOR = re.compile(r"^[ \t]*GO[ \t]*\d*[ \t]*$", re.IGNORECASE | re.MULTILINE)
 
 
-def _refuse(portuguese, english):
-    raise ReadOnlySqlError(text(portuguese, english))
+def _refuse(portuguese, english, execute=True):
+    """With execute, also say what runs the statements that are refused here."""
+    message = text(portuguese, english)
+    if execute:
+        message += text(" Para rodar qualquer comando, use execute.", " To run any statement, use execute.")
+    raise ReadOnlySqlError(message)
 
 
 def _skip_comment(sql, index, dialect):
@@ -124,7 +128,7 @@ def _skip_comment(sql, index, dialect):
             depth, index = depth + 1, index + 2
         else:
             index += 1
-    _refuse("Há um comentário sem fechar na consulta.", "The query has an unclosed comment.")
+    _refuse("Há um comentário sem fechar na consulta.", "The query has an unclosed comment.", execute=False)
 
 
 def _skip_quoted(sql, index, dialect):
@@ -147,7 +151,7 @@ def _skip_quoted(sql, index, dialect):
                 return index + 1
         slashes = slashes + 1 if char == "\\" else 0
         index += 1
-    _refuse("Há aspas ou colchetes sem fechar na consulta.", "The query has an unclosed quote or bracket.")
+    _refuse("Há aspas ou colchetes sem fechar na consulta.", "The query has an unclosed quote or bracket.", execute=False)
 
 
 def _tokens(sql, dialect):
@@ -222,7 +226,7 @@ def _check_start(tokens, dialect):
     if word not in dialect.first:
         if word == "USE":
             _refuse("Escolha o banco no parâmetro database em vez de usar USE.",
-                    "Choose the database in the database parameter instead of USE.")
+                    "Choose the database in the database parameter instead of USE.", execute=False)
         accepted = ", ".join(dialect.first)
         _refuse(f"Só consultas de leitura são aceitas. Comece com {accepted}.",
                 f"Only read-only queries are accepted. Start with {accepted}.")
@@ -242,7 +246,7 @@ def _check_start(tokens, dialect):
 def read_only_sql(sql, db_type):
     """Return the text to run, or raise ReadOnlySqlError saying how to fix it."""
     if not isinstance(sql, str) or not sql.strip():
-        _refuse("Escreva a consulta SQL.", "Write the SQL query.")
+        _refuse("Escreva a consulta SQL.", "Write the SQL query.", execute=False)
     if len(sql) > MAX_SQL:
         _refuse(f"A consulta passa de {MAX_SQL} caracteres.", f"The query has more than {MAX_SQL} characters.")
     if db_type in _DOCUMENTS:
@@ -250,7 +254,7 @@ def read_only_sql(sql, db_type):
     dialect = _DIALECTS.get(db_type)
     if dialect is None:
         _refuse(f"Consultas de agentes não estão disponíveis para {db_type}.",
-                f"Agent queries are not available for {db_type}.")
+                f"Agent queries are not available for {db_type}.", execute=False)
     if _CONTROL.search(sql):
         _refuse("A consulta tem caracteres de controle. Remova-os.", "The query has control characters. Remove them.")
 
@@ -265,7 +269,7 @@ def read_only_sql(sql, db_type):
         tokens.pop(0)  # ";WITH" is a common habit in SQL Server.
     solid = [token for token in tokens if token[0] != "space"]
     if not solid:
-        _refuse("Escreva a consulta SQL.", "Write the SQL query.")
+        _refuse("Escreva a consulta SQL.", "Write the SQL query.", execute=False)
     for kind, value in solid:
         if value == ";" and kind == "code":
             _refuse("Envie uma consulta por vez.", "Send one query at a time.")

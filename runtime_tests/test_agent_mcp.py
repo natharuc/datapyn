@@ -15,7 +15,7 @@ import pytest
 from datapyn_runtime import agent_activity
 from datapyn_runtime.agent_access import write_access
 from datapyn_runtime.agent_mcp import CURRENT, MAX_REQUEST_BYTES, TOOLS, WITH_SESSION, McpServer, serve
-from datapyn_runtime.agent_service import AgentService
+from datapyn_runtime.agent_service import SHORT_ANSWER, AgentService
 
 SLOW = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n"
 META = {"io.modelcontextprotocol/protocolVersion": CURRENT, "io.modelcontextprotocol/clientCapabilities": {},
@@ -74,14 +74,15 @@ def agent(folder):
 
 
 def test_every_tool_is_explained_and_has_a_closed_schema():
-    assert [tool["name"] for tool in TOOLS] == ["list_connections", "list_databases", "list_tables", "describe_table", "query", "export_query"]
+    assert [tool["name"] for tool in TOOLS] == ["list_connections", "list_databases", "list_tables", "describe_table", "query", "execute", "export_query"]
     for tool in TOOLS:
         assert re.fullmatch(r"[a-z_]{1,64}", tool["name"]) and len(tool["description"]) > 40
         schema = tool["inputSchema"]
         assert schema["additionalProperties"] is False and set(schema["required"]) <= set(schema["properties"])
         assert all(item["type"] in {"string", "integer"} and item["description"] for item in schema["properties"].values())
-        assert tool["annotations"]["readOnlyHint"] is (tool["name"] != "export_query")
-        assert tool["annotations"]["destructiveHint"] is False
+        # From these an agent knows when to ask the person first.
+        assert tool["annotations"]["readOnlyHint"] is tool["annotations"]["idempotentHint"] is (tool["name"] not in {"execute", "export_query"})
+        assert tool["annotations"]["destructiveHint"] is (tool["name"] == "execute")
 
 
 @pytest.mark.parametrize("asked, answered", [*((version, version) for version in WITH_SESSION), ("2099-01-01", WITH_SESSION[0]), (None, WITH_SESSION[0])])
@@ -143,7 +144,8 @@ def test_a_wrong_call_tells_the_agent_how_to_fix_it(agent):
     assert agent.call("query", connection="Loja", sql="SELECT 1", max_rows=0).startswith("max_rows is out of range: 1 to")
     assert agent.call("list_tables", connection="Loja", limit=1001) == "limit is out of range: 1 to 1000."
     assert "Loja" in agent.call("query", connection="Outra", sql="SELECT 1")
-    assert "leitura" in agent.call("query", connection="Loja", sql="DELETE FROM itens")
+    assert agent.call("query", connection="Loja", sql="DELETE FROM itens").endswith("use execute.")
+    assert "Unknown argument: container" in agent.call("execute", connection="Loja", sql="SELECT 1", container="x")
     assert agent.ask("tools/call", {"name": "query", "arguments": [1]})["result"]["isError"] is True
     # What was left out may arrive as null.
     assert agent.call("query", connection="Loja", sql="SELECT 1", database=None, max_rows=None)["row_count"] == 1
@@ -164,6 +166,34 @@ def test_the_tools_cover_the_way_to_an_answer(agent, folder, tmp_path):
     assert target.read_text(encoding="utf-8-sig").splitlines()[:2] == ["id;nome", "1;Maçã 0"]
     write_access({"enabled": False}, folder)
     assert "desligado" in agent.call("list_connections")
+
+
+def test_execute_changes_the_database_and_says_what_ran(agent, folder):
+    answer = agent.call("execute", connection="Loja", sql="CREATE TABLE notas (n INT); INSERT INTO notas VALUES (1), (2); SELECT n FROM notas; DROP TABLE notas")
+    assert answer == {"commands": [{"statement": 1, "command": "CREATE"}, {"statement": 2, "command": "INSERT", "rows_affected": 2}, {"statement": 4, "command": "DROP"}],
+                      "results": [{"columns": ["n"], "rows": [[1], [2]], "row_count": 2, "truncated": False}]}
+    # A script that stopped in the middle is an error with all of the answer.
+    result = agent.ask("tools/call", {"name": "execute", "arguments": {"connection": "Loja", "sql": "DELETE FROM itens WHERE id > 290; DELETE FROM nada"}})["result"]
+    answer = json.loads(result["content"][0]["text"])
+    assert result["isError"] is True and "no such table" in answer["error"] and answer["commands"][0]["rows_affected"] == 10 and "Confira" in answer["note"]
+    assert "no such table" in agent.call("execute", connection="Loja", sql="DROP TABLE nada")
+    answer = agent.call("execute", connection="Loja", sql="BEGIN; DELETE FROM itens; SELECT id FROM itens UNION ALL SELECT x.id FROM (SELECT 1 AS id) x")
+    assert "foi desfeita" in answer["note"] and agent.call("query", connection="Loja", sql="SELECT count(*) FROM itens")["rows"] == [[290]]
+    assert agent_activity.recent(folder)[1]["action"] == "execute"
+
+
+def test_an_agent_gets_as_many_rows_as_it_asks_for(agent):
+    many = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 60000) SELECT x, 'linha ' || x AS nome FROM n"
+    for tool in ("query", "execute"):
+        def ask(**limit):
+            answer = agent.call(tool, connection="Loja", sql=many, **limit)
+            return answer.get("note", ""), answer if tool == "query" else answer["results"][0]
+        note, result = ask()
+        assert result["row_count"] == 100 and "raise max_rows" in note
+        note, result = ask(max_rows=50_000)
+        assert result["row_count"] == 50_000 and len(json.dumps(result)) > 20 * SHORT_ANSWER and "raise max_rows" in note
+        note, result = ask(max_rows=5_000_000)
+        assert result["row_count"] == 60_000 and result["truncated"] is False and note == ""
 
 
 def test_a_cancelled_call_stops_and_stays_silent(agent):
@@ -205,6 +235,12 @@ def test_the_real_process_speaks_only_the_protocol_and_leaves_with_the_agent(fol
         assert ask(1, "initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={"name": "x"})["result"]["serverInfo"]["version"] == "1.2.3"
         answer = ask(2, "tools/call", name="query", arguments={"connection": "Loja", "sql": "SELECT nome || 'ção' AS n FROM itens LIMIT 1"})
         assert json.loads(answer["result"]["content"][0]["text"])["rows"] == [["Maçã 0ção"]]
+        # This one loads the engine of the app. On Windows, NumPy used to wait there for the next message.
+        waiting = threading.Timer(30, process.kill)
+        waiting.start()
+        answer = ask(4, "tools/call", name="execute", arguments={"connection": "Loja", "sql": "DELETE FROM itens WHERE id > 200"})
+        waiting.cancel()
+        assert json.loads(answer["result"]["content"][0]["text"])["commands"][0]["rows_affected"] == 100
         process.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
             "name": "query", "arguments": {"connection": "Loja", "sql": SLOW}}}).encode() + b"\n")
         process.stdin.flush()

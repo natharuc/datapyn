@@ -1,7 +1,8 @@
-"""The `datapyn` command line: the released connections, read-only.
+"""The `datapyn` command line: the released connections, to read and to change.
 
 On a terminal it draws tables. When another program reads the output, it writes
-CSV, which is short and which every agent and script understands.
+CSV, which is short and which every agent and script understands. Only rows go to
+the output. What ran, what went wrong and what was left out go to the errors.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 import argparse
 import codecs
 import csv
+import errno
 import json
 import locale
 import logging
@@ -18,12 +20,12 @@ import re
 import sys
 import warnings
 
-from .agent_access import read_access, text, use_language
-from .agent_service import AgentError, AgentService
+from .agent_access import LIMITS, read_access, text, use_language
+from .agent_service import AgentCall, AgentError, AgentService
 
 DEFAULT_ROWS = 100
 WIDEST_CELL = 60
-MAX_SQL_BYTES = 4 * 1024 * 1024
+MAX_SQL_BYTES = 64 << 20
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 _CONTROL_IN_LINES = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]+")
 _ARGPARSE_PORTUGUESE = {
@@ -45,27 +47,32 @@ def _parser(version):
     argparse._ = lambda message: text(_ARGPARSE_PORTUGUESE.get(message, message), message)
     parser = argparse.ArgumentParser(
         prog="datapyn", formatter_class=argparse.RawDescriptionHelpFormatter,
-        description=text("Consulta, só para leitura, os bancos salvos no DataPyn.\n"
+        description=text("Consulta e altera os bancos salvos no DataPyn.\n"
                          "As conexões são liberadas no app, em Configurações → MCP.",
-                         "Queries the databases saved in DataPyn, read-only.\n"
+                         "Queries and changes the databases saved in DataPyn.\n"
                          "Connections are released in the app, in Settings → MCP."),
         epilog=text("Exemplos:\n"
                     "  datapyn connections\n"
                     "  datapyn tables Vendas --search pedido\n"
                     "  datapyn query Vendas \"SELECT status, count(*) FROM pedidos GROUP BY status\"\n"
+                    "  datapyn execute Vendas \"UPDATE pedidos SET status = 'pago' WHERE id = 7\"\n"
+                    "  datapyn execute Vendas --file script.sql\n"
                     "  datapyn export Vendas pedidos.csv --file consulta.sql\n\n"
                     "No terminal a saída é uma tabela. Para outro programa, CSV. Use --json para manter os tipos.",
                     "Examples:\n"
                     "  datapyn connections\n"
                     "  datapyn tables Sales --search order\n"
                     "  datapyn query Sales \"SELECT status, count(*) FROM orders GROUP BY status\"\n"
+                    "  datapyn execute Sales \"UPDATE orders SET status = 'paid' WHERE id = 7\"\n"
+                    "  datapyn execute Sales --file script.sql\n"
                     "  datapyn export Sales orders.csv --file query.sql\n\n"
                     "The output is a table on a terminal and CSV for another program. Use --json to keep the types."))
     parser.add_argument("--version", action="version", version=f"DataPyn {version}")
     commands = parser.add_subparsers(dest="command", required=True, metavar=text("comando", "command"))
 
-    def command(name, portuguese, english, *, connection=True, output=True):
-        added = commands.add_parser(name, help=text(portuguese, english), description=text(portuguese, english))
+    def command(name, portuguese, english, *, connection=True, output=True, more=("", "")):
+        added = commands.add_parser(name, help=text(portuguese, english),
+                                    description=" ".join(filter(None, (text(portuguese, english) + ".", text(*more)))))
         if connection:
             added.add_argument("connection", metavar=text("conexão", "connection"),
                                help=text("o nome mostrado por datapyn connections", "a name shown by datapyn connections"))
@@ -86,10 +93,17 @@ def _parser(version):
 
     def statement(added):
         added.add_argument("sql", nargs="?", metavar="SQL",
-                           help=text("uma consulta; sem ela, lê da entrada", "one query; without it, reads the input"))
-        added.add_argument("--file", metavar=text("arquivo", "file"), help=text("lê a consulta de um arquivo", "reads the query from a file"))
+                           help=text("o texto; sem ele, lê da entrada", "the text; without it, reads the input"))
+        added.add_argument("--file", metavar=text("arquivo", "file"), help=text("lê o SQL de um arquivo", "reads the SQL from a file"))
         database(added)
+
+    def container(added):
         added.add_argument("--container", metavar=text("nome", "name"), help=text("container do Azure Cosmos DB", "Azure Cosmos DB container"))
+
+    def rows(added):
+        added.add_argument("--max-rows", type=_positive, default=DEFAULT_ROWS, metavar="N", help=text(
+            f"linhas de cada resultado; padrão: {DEFAULT_ROWS}, até {_number(LIMITS['max_rows'][1])}",
+            f"rows of each result; default: {DEFAULT_ROWS}, up to {_number(LIMITS['max_rows'][1])}"))
 
     command("connections", "lista as conexões liberadas", "lists the released connections", connection=False)
     command("databases", "lista os bancos do servidor", "lists the databases of the server")
@@ -104,12 +118,20 @@ def _parser(version):
     database(describe)
     query = command("query", "roda uma consulta e mostra as primeiras linhas", "runs a query and shows its first rows")
     statement(query)
-    query.add_argument("--max-rows", type=_positive, default=DEFAULT_ROWS, metavar="N",
-                       help=text(f"padrão: {DEFAULT_ROWS}", f"default: {DEFAULT_ROWS}"))
-    export = command("export", "salva todas as linhas em um arquivo novo (.csv, .parquet ou .xlsx)",
-                     "saves every row to a new file (.csv, .parquet or .xlsx)", output=False)
+    container(query)
+    rows(query)
+    execute = command(
+        "execute", "roda qualquer comando ou script, como INSERT, UPDATE, CREATE ou EXEC",
+        "runs any statement or script, such as INSERT, UPDATE, CREATE or EXEC",
+        more=("Cada comando grava assim que roda. Para gravar tudo ou nada, ponha BEGIN e COMMIT na mesma chamada.",
+              "Each statement is saved as it runs. For all or nothing, put BEGIN and COMMIT in the same call."))
+    statement(execute)
+    rows(execute)
+    export = command("export", "salva todas as linhas de uma consulta em um arquivo novo (.csv, .parquet ou .xlsx)",
+                     "saves every row of a query to a new file (.csv, .parquet or .xlsx)", output=False)
     export.add_argument("path", metavar=text("arquivo", "file"))
     statement(export)
+    container(export)
     command("status", "mostra se o acesso está ligado", "shows whether access is on", connection=False, output=False)
     command("mcp", "inicia o servidor MCP para agentes de IA", "starts the MCP server for AI agents", connection=False, output=False)
     return parser
@@ -125,6 +147,14 @@ def _positive(value):
 _positive.__name__ = "int"
 
 
+def _number(value):
+    return text(f"{value:,}".replace(",", "."), f"{value:,}")
+
+
+def _count_of_rows(value):
+    return _number(value) + (text(" linha", " row") if value == 1 else text(" linhas", " rows"))
+
+
 def _decoded(data):
     """PowerShell and Windows editors still save SQL in several encodings."""
     if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
@@ -138,20 +168,23 @@ def _decoded(data):
 def _statement(options):
     if options.sql and options.sql != "-":
         if options.file:
-            raise AgentError(text("Passe a consulta ou --file, não os dois.", "Give the query or --file, not both."))
+            raise AgentError(text("Passe o SQL ou --file, não os dois.", "Give the SQL or --file, not both."))
         return options.sql
     if options.file:
         path = Path(options.file).expanduser()
         try:
-            if path.stat().st_size > MAX_SQL_BYTES:
-                raise AgentError(text("O arquivo da consulta é grande demais.", "The query file is too large."))
-            return _decoded(path.read_bytes())
+            with path.open("rb") as source:
+                data = source.read(MAX_SQL_BYTES + 1)
         except OSError as error:
             raise AgentError(f"{path}: {error.strerror or error}") from None
-    if sys.stdin is None or sys.stdin.isatty():
-        raise AgentError(text("Falta a consulta. Passe o SQL, --file ou a entrada de outro comando.",
-                              "The query is missing. Give the SQL, --file or the input of another command."))
-    return _decoded(sys.stdin.buffer.read(MAX_SQL_BYTES))
+    elif sys.stdin is None or sys.stdin.isatty():
+        raise AgentError(text("Falta o SQL. Passe o texto, --file ou a entrada de outro comando.",
+                              "The SQL is missing. Give the text, --file or the input of another command."))
+    else:
+        data = sys.stdin.buffer.read(MAX_SQL_BYTES + 1)
+    if len(data) > MAX_SQL_BYTES:  # A part of a script must never run as if it were all of it.
+        raise AgentError(text(f"O SQL passa de {MAX_SQL_BYTES >> 20} MB.", f"The SQL is over {MAX_SQL_BYTES >> 20} MB."))
+    return _decoded(data)
 
 
 def _shown(value):
@@ -162,10 +195,15 @@ def _shown(value):
     return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
 
 
+_READY = frozenset({str, int, float})  # The CSV writer needs nothing else for these.
+
+
 def _plain(value):
     """A stored text must not command the terminal. Its lines and tabs stay."""
     return _CONTROL_IN_LINES.sub(" ", value.replace("\r\n", "\n"))
 
+
+# Each of these writes the first rows and returns what writes the next ones.
 
 def _write_table(columns, rows, output):
     def short(value):
@@ -185,14 +223,129 @@ def _write_table(columns, rows, output):
     for line in lines:
         write(line)
 
+    def more(rows):
+        for row in rows:
+            write([short(value) for value in row])
+    return more
+
+
+def _write_csv(columns, rows, output):
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(columns)
+
+    def more(rows):
+        writer.writerows([value if type(value) in _READY else _shown(value) for value in row] for row in rows)
+    more(rows)
+    return more
+
+
+def _write_json(columns, rows, output):
+    """One row per line. Whoever calls this closes the list."""
+    output.write(f'{{"columns": {json.dumps(columns, ensure_ascii=False)}, "rows": [')
+    separator = "\n"
+
+    def more(rows):
+        nonlocal separator
+        for row in rows:
+            output.write(separator + json.dumps(row, ensure_ascii=False))
+            separator = ",\n"
+    more(rows)
+    return more
+
+
+_WRITERS = {"table": _write_table, "csv": _write_csv, "json": _write_json}
+
 
 def _write(columns, rows, form, output):
-    if form == "table":
-        _write_table(columns, rows, output)
-    else:
-        writer = csv.writer(output, lineterminator="\n")
-        writer.writerow(columns)
-        writer.writerows([_shown(value) for value in row] for row in rows)
+    _WRITERS[form](columns, rows, output)
+
+
+class _Results:
+    """Write the rows as they arrive, so that a long result never has to fit in memory."""
+
+    def __init__(self, form, output, several):
+        self.call = AgentCall(self._receive)
+        self.failure = None
+        self.form, self.output, self.several = form, output, several
+        self.current = self._more = None
+
+    def _receive(self, result, rows):
+        try:
+            if result is self.current:
+                self._more(rows)
+            else:
+                self._start(result, rows)
+            self.output.flush()
+        except OSError as error:
+            # The reader is gone, or the disk is full. The database stops first.
+            self.failure = error
+            self.call.cancel()
+
+    def _start(self, result, rows):
+        if self.current is not None:
+            self._end()
+            self.output.write(",\n" if self.form == "json" else "\n")
+        elif self.several and self.form == "json":
+            self.output.write('{"results": [')
+        self.current = result
+        self._more = _WRITERS[self.form](result["columns"], rows, self.output)
+
+    def _end(self, **rest):
+        if self.form == "json":
+            counts = {"row_count": self.current["row_count"], "truncated": self.current["truncated"], **rest}
+            self.output.write("\n], " + json.dumps(counts, ensure_ascii=False)[1:])
+
+    def finish(self, result=None, error=None):
+        """Close the JSON, also after an error in the middle of the rows."""
+        if self.form != "json" or error and self.current is None:
+            return
+        cut = {"truncated": True} if error else {}
+        if not self.several:
+            self._end(**cut, **({"error": error} if error else {}))
+        else:
+            if self.current is None:
+                self.output.write('{"results": [')
+            else:
+                self._end(**cut)
+            rest = {"error": error, "commands": []} if error else {name: value for name, value in result.items() if name != "results"}
+            self.output.write("], " + json.dumps(rest, ensure_ascii=False)[1:])
+        self.output.write("\n")
+
+
+def _run_sql(service, options, form, output):
+    several = options.command == "execute"
+    results = _Results(form, output, several)
+    more = {} if several else {"container": options.container}
+    run = service.execute if several else service.query
+    try:
+        result = run(options.connection, _statement(options), database=options.database, max_rows=options.max_rows,
+                     call=results.call, **more)
+    except AgentError as error:
+        if results.failure:
+            raise results.failure from None
+        results.finish(error=str(error))
+        raise
+    results.finish(result)
+    output.flush()
+    for item in result.get("results", [result]):
+        if item["truncated"]:
+            shown = _number(item["row_count"])
+            _notice(text(f"Mostrando só {shown}. Há mais: aumente --max-rows, filtre ou use datapyn export.",
+                         f"Showing only {shown}. There are more: raise --max-rows, filter or use datapyn export."))
+    for item in result.get("commands", []):
+        _notice(_ran(item))
+    if result.get("error"):
+        raise AgentError("\n".join(filter(None, (result["error"], result.get("note")))))
+    if result.get("note"):
+        _notice(result["note"])
+
+
+def _ran(item):
+    if "omitted" in item:
+        return f"… (+{_number(item['omitted'])})"
+    times = item.get("until", item["statement"]) - item["statement"] + 1
+    return (item["command"] + (f" ({_number(times)}×)" if times > 1 else "") + ": "
+            + (_count_of_rows(item["rows_affected"]) if "rows_affected" in item else text("concluído", "done")))
 
 
 def _table_of(entries, names):
@@ -236,9 +389,9 @@ def _status(version, output):
         return
     released = len(AgentService(channel="cli").connections()["connections"])
     output.write(text(f"Acesso de agentes: ligado\nConexões liberadas: {released}\n"
-                      f"Limites por consulta: linhas {access['max_rows']}, tempo {access['timeout_seconds']} s\n",
+                      f"Limites por comando: {_number(access['max_rows'])} linhas, {_number(access['timeout_seconds'])} s\n",
                       f"Agent access: on\nReleased connections: {released}\n"
-                      f"Limits per query: rows {access['max_rows']}, time {access['timeout_seconds']} s\n"))
+                      f"Limits per statement: {_number(access['max_rows'])} rows, {_number(access['timeout_seconds'])} s\n"))
 
 
 def run(options, version, output):
@@ -249,6 +402,8 @@ def run(options, version, output):
         "table" if output.isatty() else "json" if options.command == "describe" else "csv")
     service = AgentService(channel="cli")
     try:
+        if options.command in {"query", "execute"}:
+            return _run_sql(service, options, form, output)
         if options.command == "connections":
             result = service.connections()
             shape = _table_of(result["connections"], ("connection", "db_type", "database", "group"))
@@ -263,16 +418,12 @@ def run(options, version, output):
         elif options.command == "describe":
             result = service.describe(options.connection, options.table, database=options.database, schema=options.schema)
             shape = None
-        elif options.command == "export":
+        else:
             result = service.export(options.connection, _statement(options), str(Path(options.path).expanduser().absolute()),
                                     database=options.database, container=options.container)
             one = result["row_count"] == 1
-            return _notice(text(f"{result['row_count']} {'linha salva' if one else 'linhas salvas'} em {result['path']}",
-                                f"{result['row_count']} {'row' if one else 'rows'} saved to {result['path']}"))
-        else:
-            result = service.query(options.connection, _statement(options), database=options.database,
-                                   container=options.container, max_rows=options.max_rows)
-            shape = result["columns"], result["rows"]
+            return _notice(text(f"{_count_of_rows(result['row_count'])} {'salva' if one else 'salvas'} em {result['path']}",
+                                f"{_count_of_rows(result['row_count'])} saved to {result['path']}"))
         if form == "json":
             output.write(json.dumps(result, ensure_ascii=False, indent=2 if output.isatty() else None) + "\n")
         elif shape is None:
@@ -281,13 +432,12 @@ def run(options, version, output):
             _write(*shape, form, output)
         output.flush()
         if result.get("truncated"):
-            shown = len(shape[1]) if shape else 0
-            _notice(text(f"Mostrando só {shown}. Há mais: filtre, aumente --{'limit' if options.command == 'tables' else 'max-rows'}"
-                         + ("." if options.command == "tables" else " ou use datapyn export."),
-                         f"Showing only {shown}. There are more: filter, raise --{'limit' if options.command == 'tables' else 'max-rows'}"
-                         + ("." if options.command == "tables" else " or use datapyn export.")))
+            shown = _number(len(result["tables"]))
+            _notice(text(f"Mostrando só {shown}. Há mais: aumente --limit ou use --search.",
+                         f"Showing only {shown}. There are more: raise --limit or use --search."))
     finally:
-        service.close(wait=2)
+        # Some servers go on with a statement whose client is gone, so give time to stop it.
+        service.close(wait=10 if options.command == "execute" else 2)
 
 
 def main(arguments=None):
@@ -302,7 +452,7 @@ def main(arguments=None):
         use_language(read_access().get("locale"))
     except (OSError, ValueError):
         use_language()  # The command itself explains the damaged file.
-    version = os.environ.get("DATAPYN_TAURI_VERSION", "dev")
+    version, options = os.environ.get("DATAPYN_TAURI_VERSION", "dev"), None
     try:
         options = _parser(version).parse_args(arguments)
         if options.command == "mcp":
@@ -311,12 +461,14 @@ def main(arguments=None):
         run(options, version, sys.stdout)
         return 0
     except KeyboardInterrupt:
-        _notice(text("Interrompido.", "Interrupted."))
+        _notice(text("Interrompido.", "Interrupted.") + (
+            text(" Confira o que ficou gravado antes de repetir.", " Check what was saved before running it again.")
+            if options and options.command == "execute" else ""))
         return 130
-    except BrokenPipeError:
-        # The reader, such as head, already has what it wanted.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
-        return 0
     except (AgentError, OSError, ValueError) as error:
+        if isinstance(error, OSError) and error.errno in {errno.EPIPE, errno.EINVAL} and not error.filename:
+            # The reader, such as head, already has what it wanted. Windows gives the second code.
+            os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+            return 0
         _notice(text("Erro: ", "Error: ") + str(error))
         return 1

@@ -1,4 +1,4 @@
-"""Agents reach only what was released, only to read, and leave a record."""
+"""Agents reach only what was released, query only reads, and everything leaves a record."""
 
 import csv
 import json
@@ -11,7 +11,7 @@ import pytest
 
 from datapyn_runtime import agent_activity, agent_service
 from datapyn_runtime.agent_access import AgentAccessError, read_access, write_access
-from datapyn_runtime.agent_service import AgentCall, AgentCancelled, AgentError, AgentService, AgentTimeout, cell
+from datapyn_runtime.agent_service import SHORT_ANSWER, Answer, AgentCall, AgentCancelled, AgentError, AgentService, AgentTimeout, cell
 from datapyn_runtime.agent_sql import ReadOnlySqlError
 
 SLOW = "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n"
@@ -51,7 +51,7 @@ def service(folder):
 
 def test_access_starts_off_and_a_damaged_file_is_never_a_yes(tmp_path):
     service = AgentService(channel="cli", workspace=lambda: tmp_path)
-    assert read_access(tmp_path) == {"enabled": False, "connections": [], "max_rows": 1000, "timeout_seconds": 60}
+    assert read_access(tmp_path) == {"enabled": False, "connections": [], "max_rows": 5_000_000, "timeout_seconds": 600}
     with pytest.raises(AgentAccessError, match="Configurações → MCP|Settings → MCP"):
         service.connections()
     assert list(tmp_path.iterdir()) == []
@@ -61,12 +61,26 @@ def test_access_starts_off_and_a_damaged_file_is_never_a_yes(tmp_path):
             service.connections()
 
 
-@pytest.mark.parametrize("changes", [{"enabled": 1}, {"max_rows": 0}, {"max_rows": 10_001}, {"max_rows": True},
-                                     {"timeout_seconds": 1.5}, {"connections": [1]}, {"connections": [""]}, "x"])
+@pytest.mark.parametrize("changes", [{"enabled": 1}, {"max_rows": 0}, {"max_rows": 5_000_001}, {"max_rows": True},
+                                     {"timeout_seconds": 1.5}, {"timeout_seconds": 86_401}, {"connections": [1]}, {"connections": [""]}, "x"])
 def test_invalid_settings_are_not_saved(tmp_path, changes):
     with pytest.raises(ValueError):
         write_access(changes, tmp_path)
     assert not (tmp_path / "agent_access.json").exists()
+
+
+@pytest.mark.parametrize("former, current", [
+    ({"max_rows": 1_000, "timeout_seconds": 60}, (5_000_000, 600)), ({"max_rows": 10_000, "timeout_seconds": 3_600}, (5_000_000, 3_600)),
+    ({"max_rows": 200, "timeout_seconds": 30}, (200, 30)), ({}, (5_000_000, 600))])
+def test_the_limits_that_nobody_chose_follow_the_app(tmp_path, former, current):
+    path = tmp_path / "agent_access.json"
+    path.write_text(json.dumps({"version": 1, "enabled": True, "connections": ["c1"], **former}), encoding="utf-8")
+    access = read_access(tmp_path)
+    assert (access["max_rows"], access["timeout_seconds"]) == current and access["connections"] == ["c1"] and access["enabled"] is True
+    write_access({"max_rows": 1_000}, tmp_path)  # Now this is a choice.
+    write_access({"locale": "en-US"}, tmp_path)
+    assert (read_access(tmp_path)["max_rows"], read_access(tmp_path)["timeout_seconds"]) == (1_000, current[1])
+    assert ("timeout_seconds" in json.loads(path.read_text(encoding="utf-8"))) is (current[1] != 600)
 
 
 def test_only_released_connections_appear_without_private_details(service, folder):
@@ -107,11 +121,17 @@ def test_a_query_reads_only_the_rows_it_returns(service, folder):
     assert service.query("Loja", "SELECT id FROM clientes", max_rows=30)["truncated"] is False
     write_access({"max_rows": 5}, folder)
     assert service.query("Loja", "SELECT id FROM clientes", max_rows=30)["row_count"] == 5
-    short = service.query("Loja", "SELECT id, hex(zeroblob(9000)) AS x FROM clientes", max_rows=5, max_characters=9_000)
-    assert short["row_count"] == 2 and short["truncated"] is True
-    assert short["rows"][0][1].endswith("… (+14000)")
+    # A short answer has its values complete. A longer one cuts them, before it leaves rows out.
+    write_access({"max_rows": 30}, folder)
+    wide = "SELECT id, hex(zeroblob(7000)) AS x FROM clientes"
+    short = service.query("Loja", wide, max_characters=SHORT_ANSWER)
+    assert [len(row[1]) for row in short["rows"]] == [14_000, 14_000, 4_010, 4_010] and short["rows"][2][1].endswith("… (+10000)")
+    assert short["truncated"] is True and len(json.dumps(short["rows"])) <= SHORT_ANSWER + 100
+    whole = service.query("Loja", wide, max_characters=10 ** 9)
+    assert whole["row_count"] == 30 and whole["truncated"] is False
     # One long row is still better than an empty answer.
-    assert service.query("Loja", "SELECT hex(zeroblob(9000))", max_characters=100)["row_count"] == 1
+    [[value]] = service.query("Loja", "SELECT hex(zeroblob(60000))", max_characters=SHORT_ANSWER)["rows"]
+    assert value.startswith("0" * SHORT_ANSWER) and value.endswith("… (+80000)")
 
 
 def test_nothing_changes_the_database_even_past_the_check(service, folder, monkeypatch):
@@ -209,6 +229,14 @@ def test_a_failed_export_leaves_no_file(service, tmp_path):
     with pytest.raises(AgentError, match="no such table"):
         service.export("Loja", "SELECT * FROM inexistente", str(tmp_path / "saida.csv"))
     assert sorted(path for path in tmp_path.iterdir() if "activity" not in path.name) == before
+
+
+def test_the_columns_of_an_index_come_apart(service):
+    # The screen gets them as one text.
+    key = {"name": "pk", "columns": "loja, número", "column_names": ["loja", "número"], "unique": True, "primary": True}
+    described = agent_service._description({"columns": [{"name": "loja", "type": "int"}], "indexes": [key]}, False)
+    assert described["indexes"] == [{"name": "pk", "columns": ["loja", "número"], "unique": True}]
+    assert described["primary_key"] == ["loja", "número"]
 
 
 def test_a_missing_sqlite_file_is_not_created(service, folder):
@@ -310,6 +338,15 @@ def test_values_keep_their_meaning_and_a_readable_size():
     assert cell(b"\x00" * 100, 50) == "0x" + "00" * 32 + "… (100 bytes)"
     assert cell("x" * 60, 50) == "x" * 50 + "… (+10)" and cell("x" * 60) == "x" * 60
     assert cell({"a": "x" * 60}, 50).startswith('{"a": "xxx')
+
+
+def test_the_quick_way_gives_the_same_values():
+    from datetime import date, datetime, time as clock, timedelta
+    from decimal import Decimal
+    from uuid import UUID
+    row = (None, True, "a", 7, -(2 ** 53), 2 ** 60, 1.5, float("nan"), float("inf"), Decimal("1.50"), datetime(2026, 1, 2, 3, 4, 5, 6),
+           date(2026, 1, 2), clock(1, 2), timedelta(hours=1), b"\x01", bytearray(b"\x02"), {"a": Decimal(1)}, [1, None], UUID(int=1))
+    assert Answer(AgentCall(), 10)._shown([row]) == [[cell(value) for value in row]]
 
 
 def test_the_app_stays_the_only_writer_of_the_connections(folder, service):

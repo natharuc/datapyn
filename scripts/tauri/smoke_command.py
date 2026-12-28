@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,9 +48,16 @@ def main():
         run("export", "Shop", "orders.xlsx", "SELECT * FROM orders")
         assert (state / "orders.xlsx").stat().st_size > 1_000
         run("query", "Shop", "DELETE FROM orders", code=1)
+        assert json.loads(run("execute", "Shop", "CREATE TABLE notes (n INT); INSERT INTO notes VALUES (1), (2)", "--json"))["commands"][1][
+            "rows_affected"] == 2
 
         started = time.monotonic()
         with subprocess.Popen([*command, "mcp"], env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8") as server:
+            # One that hangs must fail here, and not at the time limit of the whole build.
+            patience = threading.Timer(120, server.kill)
+            patience.daemon = True
+            patience.start()
+
             def ask(identifier, method, params):
                 server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": identifier, "method": method, "params": params}) + "\n")
                 server.stdin.flush()
@@ -57,11 +65,15 @@ def main():
             hello = ask(1, "initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "1"}})
             answered = time.monotonic() - started
             assert hello["serverInfo"]["name"] == "datapyn", hello
-            assert "query" in {tool["name"] for tool in ask(2, "tools/list", {})["tools"]}
+            assert {"query", "execute"} <= {tool["name"] for tool in ask(2, "tools/list", {})["tools"]}
             rows = ask(3, "tools/call", {"name": "query", "arguments": {"connection": "Shop", "sql": "SELECT count(*) AS n FROM orders"}})
             assert json.loads(rows["content"][0]["text"])["rows"] == [[1]], rows
+            # It loads the engine of the app, which must not wait for the next message.
+            changed = ask(4, "tools/call", {"name": "execute", "arguments": {"connection": "Shop", "sql": "DELETE FROM notes"}})
+            assert json.loads(changed["content"][0]["text"])["commands"][0]["rows_affected"] == 2, changed
             server.stdin.close()
             assert server.wait(timeout=30) == 0
+            patience.cancel()
         # The other systems still unpack one file at every start.
         assert sys.platform != "win32" or answered < AGENT_PATIENCE, f"The MCP server took {answered:.1f} s to answer"
         print(json.dumps({"status": "passed", "version": version, "mcp_first_answer_ms": round(answered * 1000)}))

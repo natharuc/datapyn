@@ -17,10 +17,10 @@ interface AgentActivity {
   row_count: number | null; truncated: boolean; duration_ms: number | null; error: string | null;
 }
 
-const ALLOW = "Permitir que agentes de IA consultem suas conexões", CONNECTIONS = "Conexões liberadas", CONNECT = "Conectar um agente",
-  TERMINAL = "Usar o comando datapyn no terminal", LIMITS = "Limites por consulta", ROWS = "Máximo de linhas", TIME = "Tempo máximo (segundos)", RECENT = "Consultas recentes";
+const ALLOW = "Permitir que agentes de IA usem suas conexões", CONNECTIONS = "Conexões liberadas", CONNECT = "Conectar um agente",
+  TERMINAL = "Usar o comando datapyn no terminal", LIMITS = "Limites por comando", ROWS = "Máximo de linhas", TIME = "Tempo máximo (segundos)", RECENT = "Atividade recente";
 const LABELS = ["MCP", ALLOW, CONNECTIONS, CONNECT, TERMINAL, LIMITS, ROWS, TIME, RECENT];
-const ACTIONS: Record<string, string> = { databases: "Listou os bancos", tables: "Listou as tabelas", describe: "Leu a estrutura", query: "Consultou", export: "Exportou" };
+const ACTIONS: Record<string, string> = { databases: "Listou os bancos", tables: "Listou as tabelas", describe: "Leu a estrutura", query: "Consultou", execute: "Executou", export: "Exportou" };
 
 /** What agents may reach through the MCP server and the command line. Each choice applies at once. */
 export function AgentsSettings({ controller = connections, query = "" }: { controller?: ConnectionsController; query?: string }) {
@@ -79,11 +79,11 @@ export function AgentsSettings({ controller = connections, query = "" }: { contr
     {error && <p role="alert" className="form-error">{t(error)}</p>}
     {access && wanted(ALLOW) && <div className="settings-fields">
       <label className="checkbox-label"><input type="checkbox" checked={access.enabled} onChange={event => change({ enabled: event.target.checked })}/>{t(ALLOW)}</label>
-      <p className="form-hint">{t("Eles só leem, e só o que você liberar. O DataPyn não mostra a eles senhas nem endereços de servidor. O que for lido vai para o serviço de IA que você usa.")}</p>
+      <p className="form-hint">{t("Nas conexões que você liberar, eles podem tudo o que o usuário da conexão pode: ler, gravar, apagar e mudar tabelas. O DataPyn não mostra a eles senhas nem endereços de servidor. O que for lido vai para o serviço de IA que você usa.")}</p>
     </div>}
     {access && (every.length > 0 || wanted(CONNECTIONS)) && <div className="agents-block">
       <h3>{t(CONNECTIONS)}</h3>
-      <p className="form-hint">{t("O DataPyn recusa comandos que alteram dados. Para ter certeza também no banco, use um usuário com permissão só de leitura.")}</p>
+      <p className="form-hint">{t("Para um agente só ler um banco, libere uma conexão cujo usuário só tenha permissão de leitura.")}</p>
       {snapshot.error && <p role="alert" className="form-error">{t(snapshot.error)}</p>}
       {every.length ? <fieldset className="agents-connections"><legend>{t(CONNECTIONS)}</legend>
         {!query && choice("all", every, "agents-every", t("Todas as conexões"))}
@@ -116,6 +116,7 @@ export function AgentsSettings({ controller = connections, query = "" }: { contr
       <h3>{t(LIMITS)}</h3>
       {([["max_rows", ROWS], ["timeout_seconds", TIME]] as const).map(([name, label]) =>
         <Limit key={name} label={t(label)} value={access[name]} range={access.limits[name]} onSave={value => change({ [name]: value })}/>)}
+      <p className="form-hint">{t("Até {rows} linhas por resultado e {seconds} segundos por comando.", { rows: access.limits.max_rows.max.toLocaleString(locale), seconds: access.limits.timeout_seconds.max.toLocaleString(locale) })}</p>
     </div>}
     {activity && wanted(RECENT) && <div className="agents-block">
       <div className="agents-title"><h3>{t(RECENT)}</h3>
@@ -128,7 +129,7 @@ export function AgentsSettings({ controller = connections, query = "" }: { contr
           entry.duration_ms !== null && `${(entry.duration_ms / 1000).toLocaleString(locale, { maximumFractionDigits: 2 })} s`].filter(Boolean).join(" · ")}</small>
         {entry.sql && <pre tabIndex={0}>{entry.sql}</pre>}
         {entry.error && <p>{t(entry.error === "cancelled" ? "Cancelado" : entry.error)}</p>}
-      </li>)}</ul> : <p className="form-hint">{t("O que os agentes consultarem aparece aqui e fica só neste computador.")}</p>}
+      </li>)}</ul> : <p className="form-hint">{t("O que os agentes fizerem aparece aqui e fica só neste computador.")}</p>}
     </div>}
   </section>;
 }

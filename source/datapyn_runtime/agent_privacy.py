@@ -11,7 +11,7 @@ _IPV6 = (r"(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}"
          r"|(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)(?![\w:])")
 _ADDRESS = re.compile(f"{_IPV4}|{_IPV6}", re.IGNORECASE)
 # Windows sign-in saves no user, but the server still names it: user 'DOMAIN\ana'.
-_USER = re.compile(r"(\b(?:user|account|usu[aá]rio|conta)\s+)(['\"“])[^'\"”]{1,256}(['\"”])(?:@(['\"])[^'\"]{1,256}\4)?",
+_USER = re.compile(r"(\b(?:user|account|usu[aá]rio|conta)\s+)(['\"“])([^'\"”]{1,256})(['\"”])(?:@(['\"])[^'\"]{1,256}\5)?",
                    re.IGNORECASE)
 
 
@@ -31,8 +31,11 @@ def _servers_and_users(config):
     return host, servers, users
 
 
-def without_address(message, config):
-    """The message of a server or driver, without the address and the user of the connection."""
+def without_address(message, config, written=""):
+    """The message of a server or driver, without the address and the user of the connection.
+
+    What the agent has written in its SQL stays: another user, or a table with the name of this one.
+    """
     message = message[:2 * LONGEST]
     host, servers, users = _servers_and_users(config)
     known = {host, *servers, *users, str(config.get("http_path") or ""), str(config.get("mongodb_uri") or "")}
@@ -44,5 +47,7 @@ def without_address(message, config):
             patterns += [rf"(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.{re.escape(domain)}(?![\w-])",
                          rf"(?<=['\"“]){re.escape(name)}(?=['\"”])"]
     for pattern in patterns:
-        message = re.sub(pattern, "***", message, flags=re.IGNORECASE)
-    return _ADDRESS.sub("***", _USER.sub(r"\1\2***\3", message))[:LONGEST]
+        if not re.search(pattern, written, flags=re.IGNORECASE):
+            message = re.sub(pattern, "***", message, flags=re.IGNORECASE)
+    message = _USER.sub(lambda found: found[0] if found[3] in written else f"{found[1]}{found[2]}***{found[4]}", message)
+    return _ADDRESS.sub(lambda found: found[0] if found[0] in written else "***", message)[:LONGEST]

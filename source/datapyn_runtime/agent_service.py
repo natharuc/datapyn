@@ -1,21 +1,29 @@
-"""The saved connections and the catalog of the app, read-only, for AI agents.
+"""The saved connections and the catalog of the app, for AI agents.
 
 The command line and the MCP server share this service. It reads the settings
 of agent access on every request, opens only released connections and never
 returns the address, the user or the password of one.
+
+query only reads, so a person can let an agent use it without asking each time.
+execute runs anything, with every right that the user of the connection has.
 """
 
 from __future__ import annotations
 
-from concurrent.futures import Future, TimeoutError as NotReady
+from concurrent.futures import Future
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import date, datetime
+from decimal import Decimal
 import difflib
 import hashlib
+from itertools import islice
 import json
+import math
 import os
 from pathlib import Path
 import queue
+import re
 import threading
 import time
 import unicodedata
@@ -26,7 +34,7 @@ from .agent_privacy import without_address
 from .agent_sql import read_only_sql
 from .connection_catalog import ConnectionCatalog
 from .database_capabilities import DOCUMENT_DATABASES
-from .values import document_value, scalar
+from .values import JS_SAFE_INTEGER, document_value, scalar
 
 CONNECT_SECONDS = 120  # The person may have to sign in through the browser.
 IDLE_SECONDS = 300
@@ -37,6 +45,9 @@ EXPORT_FORMATS = {".csv": "csv", ".parquet": "parquet", ".xlsx": "xlsx"}
 EXCEL_ROWS = 1_048_575
 CSV_OPTIONS = {"sep": ";", "encoding": "utf-8-sig"}  # The same file that the app exports.
 CHUNK = 5_000
+SHORT_ANSWER = 40_000  # Up to this many characters, an answer has every value complete.
+LONG_VALUE = 4_000  # What a longer answer keeps of each text or document.
+MOST_COMMANDS = 100
 
 
 class AgentError(RuntimeError):
@@ -71,14 +82,22 @@ class Target:
     container: str
     folder: Path
     version: str
+    writes: bool = False
 
 
 class AgentCall:
-    """One request, which the server or Ctrl+C can stop from another thread."""
+    """One request, which the server or Ctrl+C can stop from another thread.
 
-    def __init__(self):
+    With receive, the rows are not in the answer. They go to receive(result, rows)
+    in parts, in the thread that asked, so a long result never has to fit in memory.
+    """
+
+    def __init__(self, receive=None):
         self.cancelled = False
         self.timed_out = 0
+        self.receive = receive
+        self.started = False  # Some rows are already on their way.
+        self._parts = queue.Queue(maxsize=4)
         self._lock = threading.Lock()
         self._wake = threading.Event()
 
@@ -96,6 +115,37 @@ class AgentCall:
                 "o limite em Configurações → MCP.",
                 f"The query went over the limit of {self.timed_out} s and was stopped. Filter more, or raise "
                 "the limit in Settings → MCP.")) from None
+
+    def hand_over(self, result, rows):
+        """Leave some rows for the thread that asked, and wait while it is behind."""
+        self.started = True
+        while True:
+            self.check()
+            try:
+                return self._parts.put((result, rows), timeout=.2)
+            except queue.Full:
+                pass
+
+    def deliver(self, wait=0):
+        """Give out what hand_over left. Returns whether there was something."""
+        try:
+            part = self._parts.get(wait > 0, wait)
+        except queue.Empty:
+            return False
+        if part:
+            try:
+                self.receive(*part)
+            except BaseException:
+                self.cancel()
+                raise
+        return True
+
+    def wake(self, _=None):
+        """End the wait of deliver: no more rows are coming."""
+        try:
+            self._parts.put_nowait(None)
+        except queue.Full:
+            pass  # It is not waiting.
 
     @contextmanager
     def limit(self, connector, seconds):
@@ -148,6 +198,22 @@ class Session:
     def documents(self):
         return self.connector.db_type in DOCUMENT_DATABASES
 
+    def forget(self):
+        """Read the catalog again next time, because something may have changed it."""
+        self._tables.clear()
+        self.explorer.cache.clear()
+        self.explorer.column_cache.clear()
+
+    def undo_open_transaction(self):
+        """Whether there was one. It would keep its locks, and nobody could finish it later."""
+        try:
+            pending = self.connector.get_transaction_state()["pending"]
+            if pending is not False:  # None: the state could not be read.
+                self.connector.execute_query("ROLLBACK")
+            return bool(pending)
+        except Exception:
+            return False  # The session closes next, and that also undoes it.
+
     def tables(self, database=""):
         """Every table and view as (schema, name, type)."""
         known = self._tables.get(database)
@@ -199,15 +265,21 @@ _TABLES["mariadb"] = _TABLES["mysql"]
 
 
 class ConnectionThread(threading.Thread):
-    """Own one connection. Some drivers only accept the thread that opened them."""
+    """Own one connection. Some drivers only accept the thread that opened them.
 
-    def __init__(self, opener):
+    A thread that writes opens a session for each call, so that a setting, another
+    database or an open transaction of one never surprises the next.
+    """
+
+    def __init__(self, opener, writes=False):
         super().__init__(name="agent-connection", daemon=True)
         self.opener = opener
+        self.writes = writes
         self.jobs = queue.SimpleQueue()
         self.pending = 0
         self.used = time.monotonic()
         self.session = None
+        self.outdated = False
 
     def submit(self, operation, call, seconds):
         future = Future()
@@ -239,17 +311,24 @@ class ConnectionThread(threading.Thread):
         from src.database.connection_recovery import ConnectionLostError
         for last_try in (False, True):
             call.check()
+            outdated, self.outdated = self.outdated, False
             if self.session is None:
                 self.session = Session(self.opener())
+            elif outdated:
+                self.session.forget()
             try:
                 with call.limit(self.session.connector, seconds):
-                    return operation(self.session)
-            except ConnectionLostError:
-                # The server closed an idle connection. Everything here only
-                # reads, so asking again on a new one is safe.
+                    result = operation(self.session)
+                return {**result, "undone": self.session.undo_open_transaction()} if self.writes else result
+            except ConnectionLostError as error:
+                # The server closed an idle connection. Reading again on a new
+                # one is safe. What may already have written never runs again.
                 self._disconnect()
-                if last_try:
+                if last_try or call.started or self.writes and error.details["submitted"]:
                     raise
+            finally:
+                if self.writes:
+                    self._disconnect()
 
     def _disconnect(self):
         session, self.session = self.session, None
@@ -284,9 +363,145 @@ def cell(value, longest=None):
     return value
 
 
+# The usual types, straight to what cell() gives for them: a result may have millions of rows.
+_USUAL = {
+    type(None): None, bool: None, str: None,  # These stay as they are.
+    int: lambda value: value if -JS_SAFE_INTEGER <= value <= JS_SAFE_INTEGER else str(value),
+    float: lambda value: value if math.isfinite(value) else None,
+    Decimal: str, datetime: datetime.isoformat, date: date.isoformat}
+
+
 def _column_names(names):
     """SQL Server leaves a calculated column without a name."""
     return [name or f"column_{index}" for index, name in enumerate(names, 1)]
+
+
+def _characters(value):
+    return len(json.dumps(value, ensure_ascii=False)) + 1
+
+
+class Answer:
+    """The results of a call, read in parts and no further than the agent asked.
+
+    With most, all the results together also stop at that many characters.
+    """
+
+    def __init__(self, call, rows, most=None):
+        self.call, self.rows, self.most = call, rows, most
+        self.results, self.size = [], 0
+
+    def take(self, columns, fetch):
+        """Read one result. fetch gives up to so many rows, and none after the last one."""
+        result, taken = None, 0
+        while True:
+            self.call.check()
+            rows = fetch(min(CHUNK, self.rows + 1 - taken))
+            first = result is None
+            if first:  # PostgreSQL only knows the columns from here on.
+                result = {"columns": _column_names(columns()), **({} if self.call.receive else {"rows": []}),
+                          "row_count": 0, "truncated": False}
+                self.results.append(result)
+            shown = self._shown(rows[:self.rows - taken])
+            taken += len(shown)
+            result.update(row_count=taken, truncated=len(shown) < len(rows))
+            if not self.call.receive:
+                result["rows"] += shown
+            elif shown or first:
+                self.call.hand_over(result, shown)
+            if not rows or result["truncated"]:
+                return
+
+    def _shown(self, rows):
+        if self.most is None:
+            return [[value if (change := _USUAL.get(type(value), cell)) is None else change(value) for value in row] for row in rows]
+        shown = []
+        for row in rows:
+            values = [cell(value, SHORT_ANSWER) for value in row]
+            size = _characters(values)
+            if self.size + size > SHORT_ANSWER:
+                # The first row always comes, so its long values share the whole answer.
+                long = sum(_characters(value) > LONG_VALUE for value in values) or 1
+                longest = LONG_VALUE if self.size else max(LONG_VALUE, SHORT_ANSWER // long)
+                values = [cell(value, longest) for value in row]
+                size = _characters(values)
+            if self.size and self.size + size > self.most:
+                break
+            self.size += size
+            shown.append(values)
+        return shown
+
+
+def _commands(completed):
+    """What ran, in order. The same command in a row is one entry: a script may repeat it thousands of times."""
+    shown = []
+    for item in completed:
+        index, command, rows = item["statement_index"], item["command"], item["rows_affected"]
+        last = shown[-1] if shown else {}
+        if last.get("command") == command and last.get("until", last["statement"]) + 1 == index:
+            last["until"] = index
+        else:
+            last = {"statement": index, "command": command}
+            shown.append(last)
+        # MySQL also counts zero rows for what has none, such as CREATE.
+        if rows or rows == 0 and command in {"INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE"}:
+            last["rows_affected"] = last.get("rows_affected", 0) + rows
+    if len(shown) > MOST_COMMANDS:
+        half = MOST_COMMANDS // 2
+        shown[half:-half] = [{"omitted": len(shown) - 2 * half}]
+    return shown
+
+
+# Alone, one of these either ends or changes nothing.
+_WHOLE = frozenset("""SELECT WITH INSERT UPDATE DELETE MERGE REPLACE CREATE ALTER DROP TRUNCATE GRANT REVOKE DENY
+    USE SET SHOW EXPLAIN DESCRIBE DESC""".split())
+_CHANGES_DATABASE = re.compile(r"\b(?:DROP|ALTER|RESTORE)\s+DATABASE\b|\bsp_rename(?:db)?\b", re.IGNORECASE)
+# SQL Server takes statements without a semicolon between them.
+_STEP = re.compile(r"(?:^|;)\s*(?:INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|DENY|EXEC|EXECUTE)\b",
+                   re.IGNORECASE | re.MULTILINE)
+
+
+def _has_steps(sql, db_type):
+    """Whether some of it may be saved when it fails, as in a script, a procedure or a block."""
+    from .sql_commands import command_label
+    from .sql_context import sql_code_mask, sql_statements
+    code = sql_code_mask(sql, db_type, identifiers=True)
+    return (len(sql_statements(sql, db_type)) != 1 or len(_STEP.findall(code)) > 1
+            or command_label(sql, db_type) not in _WHOLE)
+
+
+def _outcome(results, commands, error=None, undone=False, partial=False):
+    """The answer of execute. row_count and truncated are only for the list of recent queries."""
+    note = None
+    if error and undone:
+        note = text("A transação aberta foi desfeita. Só o que rodou fora dela pode ter ficado gravado.",
+                    "The open transaction was undone. Only what ran outside it may have been saved.")
+    elif error and (partial or commands or results):
+        note = text("O que rodou antes do erro pode já estar gravado. Confira antes de repetir.",
+                    "What ran before the error may already be saved. Check before running it again.")
+    elif error:
+        raise AgentError(error)
+    elif undone:
+        note = text("A transação ficou aberta e foi desfeita. Para gravar, ponha o COMMIT na mesma chamada.",
+                    "The transaction was left open and was undone. To save it, put the COMMIT in the same call.")
+    elif commands and {item.get("command") for item in commands} <= {"USE", "SET"}:
+        note = text("USE e SET só valem dentro da mesma chamada. Escolha o banco no parâmetro database.",
+                    "USE and SET only last for the same call. Choose the database in the database parameter.")
+    counts = [item["rows_affected"] for item in commands if "rows_affected" in item] or [item["row_count"] for item in results]
+    return {**({"error": error} if error else {}), "commands": commands, "results": results,
+            **({"note": note} if note else {}),
+            "row_count": sum(counts) if counts else None, "truncated": any(item["truncated"] for item in results)}
+
+
+def _reasons(error):
+    """In a script of SQL Server, each batch goes on after the failure of another."""
+    from .errors import format_error
+    failures = getattr(error, "_datapyn_provider_errors", None) or [error]
+    batches = re.findall(r"^(Batch \d+/(\d+)): ", str(error), re.MULTILINE)
+    if len(batches) > len(failures):
+        return str(error)[:8_192]
+    if not batches or batches[0][1] == "1":
+        return format_error(failures[0])["message"]
+    return "\n".join(f"{batch}: {format_error(failure)['message']}" for (batch, _), failure in zip(batches, failures))
 
 
 def _description(details, documents):
@@ -312,11 +527,11 @@ def _description(details, documents):
         rows = details.get("row_count_estimated")
     if isinstance(rows, (int, float)) and not isinstance(rows, bool) and rows >= 0:
         result["approximate_rows"] = int(rows)
-    indexes = [{"name": index.get("name"), "columns": list(index.get("columns") or index.get("column_names") or []),
-                "unique": bool(index.get("unique"))} for index in details.get("indexes") or []]
+    # columns is one text with all of them, for the screen.
+    indexes = [{"name": index.get("name"), "columns": list(index.get("column_names") or []), "unique": bool(index.get("unique"))}
+               for index in details.get("indexes") or []]
     primary = (details.get("primary_key") or {}).get("constrained_columns") or next(
-        (index.get("columns") or index.get("column_names") for index in details.get("indexes") or []
-         if index.get("primary")), None)
+        (index.get("column_names") for index in details.get("indexes") or [] if index.get("primary")), None)
     if primary:
         result["primary_key"] = list(primary)
     if details.get("foreign_keys"):
@@ -429,8 +644,13 @@ class AgentService:
             config["database"] = target.database
         if target.container:
             config["container"] = target.container
-        config.update(automatic_transactions=True, _ssh_trust_path=str(target.folder / "ssh_known_hosts.json"),
-                      _ssh_catalog_path=str(catalog.path))
+        # To write, the server saves each statement as it runs, like the tools of each
+        # database do. SQL Server only accepts some, such as CREATE DATABASE, that way.
+        config.update(automatic_transactions=not target.writes, _ssh_catalog_path=str(catalog.path),
+                      _ssh_trust_path=str(target.folder / "ssh_known_hosts.json"))
+        if target.db_type == "sqlserver":
+            import pyodbc
+            pyodbc.pooling = False  # The driver would keep a closed session, and its database in use, for a while.
         if target.db_type in DOCUMENT_DATABASES:
             config["query_timeout"] = read_access(target.folder)["timeout_seconds"]
         connect = self._connect
@@ -443,10 +663,11 @@ class AgentService:
             self._close(lambda other: other.identifier == target.identifier and other.version != target.version)
             thread = self._threads.get(target)
             if thread is None:
-                idle = sorted((item for item in self._threads.items() if not item[1].pending), key=lambda item: item[1].used)
+                idle = sorted((item for item in self._threads.items() if not item[1].pending),
+                              key=lambda item: (item[1].session is not None, item[1].used))
                 if len(self._threads) >= MAX_CONNECTIONS and idle:
                     self._threads.pop(idle[0][0]).stop()
-                thread = self._threads[target] = ConnectionThread(lambda: self._open(target))
+                thread = self._threads[target] = ConnectionThread(lambda: self._open(target), target.writes)
                 thread.start()
             thread.pending += 1
             return thread
@@ -467,49 +688,66 @@ class AgentService:
     def _run(self, target, operation, call, seconds):
         thread = self._thread(target)
         future = thread.submit(operation, call, seconds)
-        deadline = time.monotonic() + CONNECT_SECONDS + seconds + 20
+        future.add_done_callback(call.wake)
+        deadline = None
         try:
-            while True:
-                try:
-                    # Short waits let Ctrl+C through on Windows.
-                    return future.result(timeout=.1)
-                except NotReady:
-                    if future.done():
-                        raise  # The driver itself raised a TimeoutError.
-                    if call.cancelled and future.cancel():
-                        call.check()  # It was still waiting for its turn.
-                    if time.monotonic() < deadline:
-                        continue
+            while not future.done():
+                # Short waits let Ctrl+C through on Windows.
+                if call.deliver(wait=.1):
+                    continue
+                if call.cancelled and future.cancel():
+                    call.check()
+                if not future.running():
+                    # Its turn comes after the calls before it, unless the thread was left behind.
+                    if self._threads.get(target) is not thread and future.cancel():
+                        raise AgentError(text("A conexão foi fechada antes de o comando começar, e nada rodou. Tente de novo.",
+                                              "The connection was closed before the statement started, and nothing ran. Try again."))
+                    continue
+                deadline = deadline or time.monotonic() + CONNECT_SECONDS + seconds + 20
+                if time.monotonic() >= deadline:
                     # The driver ignored the interruption. Leave it behind.
                     with self._lock:
                         if self._threads.get(target) is thread:
                             self._threads.pop(target).stop()
                     call.timed_out = call.timed_out or seconds
                     call.check()
+            while call.deliver():
+                pass
+            return future.result()
         finally:
             with self._lock:
                 thread.pending -= 1
                 thread.used = time.monotonic()
 
-    def _message(self, error, target):
+    def _message(self, error, target, sql):
         """What went wrong, without the address or the user of the connection."""
-        if isinstance(error, (AgentError, AgentAccessError)):
+        code = getattr(error, "code", "")
+        if isinstance(error, (AgentError, AgentAccessError)) or code == "read_only_sql":
             return str(error)
-        if getattr(error, "code", "") == "connection_unavailable":
+        if code == "connection_unavailable":
             return text("O servidor desta conexão não atendeu. Confira se o serviço está no ar e verifique o endereço e a rede.",
                         "The server of this connection did not answer. Check that the service is running, and check the address and the network.")
-        from .errors import format_error
+        if code == "connection_lost":
+            return text("A conexão com o banco caiu.", "The connection to the database was lost.") + (text(
+                " O comando não foi repetido. Confira o que ficou gravado antes de rodar de novo.",
+                " The statement was not repeated. Check what was saved before running it again.")
+                if target.writes and error.details["submitted"] else "")
         try:
             config = self._catalog(target.folder)._find("connections", target.identifier)["config"]
         except KeyError:
             config = {}
-        return without_address(format_error(error)["message"], config)
+        return without_address(_reasons(error), config, sql)
 
     def _ask(self, action, target, operation, *, call=None, seconds, sql=""):
         """Run in the thread of the connection, and note it for the person."""
-        call, started, failure, result = call or AgentCall(), time.monotonic(), None, {}
+        call = call or AgentCall()
+        return self._noted(action, target, lambda: self._run(target, operation, call, seconds), call, sql)
+
+    def _noted(self, action, target, run, call, sql):
+        started, failure, result = time.monotonic(), None, {}
         try:
-            result = self._run(target, operation, call, seconds)
+            result = run()
+            failure = result.get("error")
             return result
         except KeyboardInterrupt:
             call.cancel()
@@ -519,7 +757,7 @@ class AgentService:
             failure = str(error)
             raise
         except Exception as error:
-            failure = self._message(error, target)
+            failure = self._message(error, target, sql)
             raise AgentError(failure) from None
         finally:
             try:
@@ -581,34 +819,82 @@ class AgentService:
         """At most max_rows rows. With max_characters, also stop before the answer gets too long."""
         target, access = self._target(connection, database, container)
         checked = self._checked("query", target, sql)
-        limit = min(max_rows or access["max_rows"], access["max_rows"])
-        longest = 4_000 if max_characters else None
+        call, seconds = call or AgentCall(), access["timeout_seconds"]
 
         def read(session):
-            columns, rows, more = _read_rows(session, checked, limit, access["timeout_seconds"])
-            names = _column_names(columns)
-            shown, size = [], 0
-            for row in rows:
-                values = [cell(value, longest) for value in row]
-                if max_characters:
-                    size += len(json.dumps(values, ensure_ascii=False)) + 1
-                    if size > max_characters and shown:
-                        more = True
-                        break
-                shown.append(values)
-            return {"columns": names, "rows": shown, "row_count": len(shown), "truncated": more}
-        return self._ask("query", target, read, call=call, seconds=access["timeout_seconds"], sql=checked)
+            answer = Answer(call, min(max_rows or access["max_rows"], access["max_rows"]), max_characters)
+            _read(session, checked, answer, seconds)
+            return answer.results[0]
+        return self._ask("query", target, read, call=call, seconds=seconds, sql=checked)
+
+    def execute(self, connection, sql, *, database=None, max_rows=None, max_characters=None, call=None):
+        """Run anything that the user of the connection may run: one statement or a whole script.
+
+        A failure is part of the answer, next to what ran before it and may be saved.
+        The limits are for each result that comes back, and not for what is changed.
+        """
+        target, access = self._target(connection, database)
+        if not isinstance(sql, str) or not sql.strip():
+            raise AgentError(text("Escreva o comando SQL.", "Write the SQL statement."))
+        call, seconds, writer = call or AgentCall(), access["timeout_seconds"], replace(target, writes=True)
+        rows = min(max_rows or access["max_rows"], access["max_rows"])
+
+        def read(session, query):
+            answer = Answer(call, rows, max_characters)
+            _read(session, query, answer, seconds, save=True)
+            return _outcome(answer.results, [])
+
+        def write(session):
+            answer = Answer(call, rows, max_characters)
+            error = _write(session.connector, sql, answer)
+            return {"results": answer.results, "commands": _commands(session.connector.get_last_command_results()), "error": error}
+
+        def run():
+            query = _query_of(sql, target.db_type)
+            if query:
+                try:
+                    return self._run(target, lambda session: read(session, query), call, seconds)
+                except Exception as error:
+                    # A function of the query writes, and the server only told while it ran.
+                    if getattr(error, "code", "") != "read_only_sql" or call.started:
+                        raise
+            if _CHANGES_DATABASE.search(sql):
+                # The idle sessions of this process would keep the database in use.
+                for thread in self._close(lambda other: other.identifier == target.identifier and not self._threads[other].pending):
+                    thread.join(5)
+            try:
+                done = self._run(writer, write, call, seconds)
+            except AgentTimeout:
+                raise AgentTimeout(text(
+                    f"O comando passou do limite de {seconds} s e o banco não confirmou a interrupção. Ele pode ainda "
+                    "estar rodando: confira antes de repetir.",
+                    f"The statement went over the limit of {seconds} s and the database did not confirm that it "
+                    "stopped. It may still be running: check before running it again.")) from None
+            finally:
+                self._outdate(target.identifier)
+            error = self._message(done["error"], writer, sql) if done["error"] else None
+            if call.cancelled:
+                raise AgentCancelled(error or text("Comando cancelado.", "Statement cancelled."))
+            return _outcome(**{**done, "error": error}, partial=bool(call.timed_out) or _has_steps(sql, target.db_type))
+        result = self._noted("execute", writer, run, call, sql)
+        return {name: value for name, value in result.items() if name not in {"row_count", "truncated"}}
+
+    def _outdate(self, identifier):
+        """The catalog that the other sessions of the connection know may have changed."""
+        with self._lock:
+            for target, thread in self._threads.items():
+                if target.identifier == identifier:
+                    thread.outdated = True
 
     def export(self, connection, sql, path, *, database=None, container=None, call=None):
         """Write every row to a new file. An existing file is never replaced."""
         target, access = self._target(connection, database, container)
         destination, export_format = _destination(path)
         checked = self._checked("export", target, sql)
-
-        seconds = max(EXPORT_SECONDS, access["timeout_seconds"])
+        call, seconds = call or AgentCall(), max(EXPORT_SECONDS, access["timeout_seconds"])
 
         def write(session):
-            return _export(session, checked, destination, export_format, seconds)
+            return _export(session, checked, destination, export_format, seconds, call)
         return self._ask("export", target, write, call=call, seconds=seconds, sql=checked)
 
     def _checked(self, action, target, sql):
@@ -657,21 +943,94 @@ def _find_table(session, name, schema, database):
         text(f" Parecidas: {', '.join(similar)}.", f" Similar: {', '.join(similar)}.") if similar else ""))
 
 
-def _read_rows(session, sql, limit, seconds):
-    if not session.documents:
-        from .read_only_cursor import read_only_cursor
-        with read_only_cursor(session.connector, sql, seconds) as reader:
-            rows = reader.fetch(limit + 1)
-            return reader.columns, rows[:limit], len(rows) > limit
+def _read(session, sql, answer, seconds, save=False):
+    if session.documents:
+        columns, rows = _documents(session, sql, answer.rows, answer.call, answer.most)
+        rows = iter(rows)
+        return answer.take(lambda: columns, lambda size: list(islice(rows, size)))
+    from .read_only_cursor import read_only_cursor
+    with read_only_cursor(session.connector, sql, seconds, save) as reader:
+        answer.take(lambda: reader.columns, reader.fetch)
+
+
+def _query_of(sql, db_type):
+    """The statement, when it only reads. Otherwise None.
+
+    The engine of the app loads every row of a result. Read as a query, the rows
+    that nobody asked for stay in the server.
+    """
+    if db_type in DOCUMENT_DATABASES:
+        return sql  # They take nothing else.
+    try:
+        # The check removes the comments, and /*+ ... */ is a hint to the server.
+        return None if "/*+" in sql else read_only_sql(sql, db_type)
+    except ValueError:
+        return None
+
+
+def _write(connector, sql, answer):
+    """Run it with the engine of the app. Returns the error, if there was one."""
+    from src.database.database_connector import OperationCancelled, records_to_dataframe
+    from .sql_commands import is_command_frame
+    call = answer.call
+
+    def read_result(cursor, columns):
+        first = []
+
+        def fetch(size):
+            rows = cursor.fetchmany(size)
+            first.extend(rows[:2 - len(first)])
+            return rows
+        try:
+            answer.take(lambda: columns, fetch)
+            # The other results of a procedure of MySQL wait behind the first one.
+            while connector.db_type in {"mysql", "mariadb"} and cursor.nextset():
+                if cursor.description:
+                    answer.take(lambda: [column[0] for column in cursor.description], cursor.fetchmany)
+        except (AgentCancelled, AgentTimeout):
+            raise OperationCancelled() from None
+        # The engine finds the row count of a change of Databricks in a result of one row.
+        return records_to_dataframe(first if len(first) == 1 else [], columns)
+
+    connector.result_reader = read_result
+    try:
+        frames = connector.execute_query(sql)
+    except Exception as error:
+        if call.timed_out:
+            return AgentTimeout(text(
+                f"O comando passou do limite de {call.timed_out} s e foi interrompido. O limite fica em Configurações → MCP.",
+                f"The statement went over the limit of {call.timed_out} s and was stopped. The limit is in Settings → MCP."))
+        if call.cancelled:
+            return AgentCancelled(text("Comando cancelado.", "Statement cancelled."))
+        if getattr(error, "code", "") == "connection_lost":
+            raise
+        return error
+    if connector.db_type == "databricks":
+        # That count is already with the command.
+        frames = frames if isinstance(frames, list) else [frames]
+        answer.results = [result for result, frame in zip(answer.results, frames) if not is_command_frame(frame)]
+    return None
+
+
+def _documents(session, sql, limit, call, most=None):
+    """Up to one more than the limit, which tells whether there are others.
+
+    With most, no more than an answer with that many characters could take.
+    """
     from .document_connector import converted
-    documents = []
+    documents, size = [], 0
     with closing(session.connector.iter_batches(sql)) as batches:
         for batch in batches:
-            documents.extend(converted(item) for item in batch)
-            if len(documents) > limit:
+            call.check()
+            batch = [converted(item) for item in batch]
+            documents += batch
+            if most:
+                size += sum(_characters([cell(value, LONG_VALUE) for value in item.values()]) for item in batch)
+            if len(documents) > limit or most and size > most:
                 break
+    # Only all of them together tell the columns: each document may have other fields.
     columns = session.connector.columns or list(dict.fromkeys(name for item in documents[:limit] for name in item))
-    return columns, [[item.get(name) for name in columns] for item in documents[:limit]], len(documents) > limit
+    return columns, ([item.get(name) for name in columns] for item in documents[:limit + 1])
 
 
 def _destination(path):
@@ -689,12 +1048,12 @@ def _destination(path):
     return destination, export_format
 
 
-def _export(session, sql, destination, export_format, seconds):
+def _export(session, sql, destination, export_format, seconds, call):
     with destination.open("xb"):
         pass  # Reserve the name. Nobody else can take it while the rows arrive.
     partial = destination.with_name(f".{destination.name}.partial{destination.suffix}")
     try:
-        rows = _write_export(session, sql, partial, export_format, seconds)
+        rows = _write_export(session, sql, partial, export_format, seconds, call)
         os.replace(partial, destination)
     except BaseException:
         partial.unlink(missing_ok=True)
@@ -704,13 +1063,13 @@ def _export(session, sql, destination, export_format, seconds):
             **({"delimiter": CSV_OPTIONS["sep"]} if export_format == "csv" else {})}
 
 
-def _write_export(session, sql, partial, export_format, seconds):
+def _write_export(session, sql, partial, export_format, seconds, call):
     if session.documents and export_format != "xlsx":
         written = session.connector.stream_query_to_files(sql, base_path=partial, export_format=export_format,
                                                           csv_options=CSV_OPTIONS)
         return sum(written.row_counts)
     if export_format == "xlsx":
-        return _write_excel(session, sql, partial, seconds)
+        return _write_excel(session, sql, partial, seconds, call)
     from src.database.query_stream_exporter import stream_result_set_to_file
     from .read_only_cursor import read_only_cursor
     with read_only_cursor(session.connector, sql, seconds) as reader:
@@ -725,12 +1084,21 @@ def _write_export(session, sql, partial, export_format, seconds):
         return stream_result_set_to_file(columns, chunks(), path=partial, export_format=export_format, csv_options=CSV_OPTIONS)
 
 
-def _write_excel(session, sql, partial, seconds):
+def _write_excel(session, sql, partial, seconds, call):
     import pandas as pd
     from .export_control import ExportControl
     from .export_formats import write_file
-    columns, rows, more = _read_rows(session, sql, EXCEL_ROWS, seconds)
-    if more:
+    if session.documents:
+        columns, rows = _documents(session, sql, EXCEL_ROWS, call)
+        rows = list(rows)
+    else:
+        from .read_only_cursor import read_only_cursor
+        rows = []
+        with read_only_cursor(session.connector, sql, seconds) as reader:
+            while len(rows) <= EXCEL_ROWS and (part := reader.fetch(CHUNK)):
+                rows += part
+            columns = reader.columns
+    if len(rows) > EXCEL_ROWS:
         raise AgentError(text("O resultado não cabe em uma planilha do Excel. Use .csv ou .parquet.",
                               "The result does not fit in an Excel sheet. Use .csv or .parquet."))
     frame = pd.DataFrame([list(row) for row in rows], columns=_column_names(columns), dtype=object)

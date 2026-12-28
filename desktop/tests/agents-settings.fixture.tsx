@@ -15,11 +15,12 @@ const connection=(id:string,name:string,db_type:string,group_id:string|null=null
 const catalog={version:1,groups:[{id:"g1",name:"Loja",parent_id:null,color:"",order:0},{id:"g2",name:"Filial",parent_id:"g1",color:"",order:0}],
   connections:[connection("c1","Vendas","postgresql","g1"),connection("c2","Estoque","sqlserver","g1"),connection("c3","Caixa","mysql","g2"),connection("c4","Rascunho","sqlite")]};
 const calls:Array<{method:string;params:Record<string,unknown>}>=[];
-let access={enabled:false,connections:[] as string[],max_rows:1000,timeout_seconds:60,limits:{max_rows:{min:1,max:10000},timeout_seconds:{min:1,max:3600}},
+let access={enabled:false,connections:[] as string[],max_rows:5_000_000,timeout_seconds:600,limits:{max_rows:{min:1,max:5_000_000},timeout_seconds:{min:1,max:86_400}},
   command:parameters.has("no-command")?null:{program:"C:\\Users\\demo\\AppData\\Local\\DataPyn Tauri\\bin\\datapyn.exe",arguments:[] as string[],in_terminal:false,folder:""}};
 let entries=parameters.has("quiet")?[]:[
-  {id:3,at:"2026-12-23T18:42:10+00:00",channel:"mcp",client:"Claude Code",action:"query",connection:"Vendas",sql:"SELECT cidade, sum(total) AS total\nFROM pedidos\nGROUP BY cidade\nORDER BY total DESC",row_count:100,truncated:true,duration_ms:412,error:null},
-  {id:2,at:"2026-12-23T18:41:02+00:00",channel:"mcp",client:"Claude Code",action:"query",connection:"Vendas",sql:"DELETE FROM pedidos",row_count:null,truncated:false,duration_ms:0,error:"Only reading is allowed"},
+  {id:4,at:"2026-12-23T18:42:10+00:00",channel:"mcp",client:"Claude Code",action:"query",connection:"Vendas",sql:"SELECT cidade, sum(total) AS total\nFROM pedidos\nGROUP BY cidade\nORDER BY total DESC",row_count:100,truncated:true,duration_ms:412,error:null},
+  {id:3,at:"2026-12-23T18:41:02+00:00",channel:"mcp",client:"Claude Code",action:"execute",connection:"Vendas",sql:"DELETE FROM pedidos WHERE total = 0",row_count:3,truncated:false,duration_ms:18,error:null},
+  {id:2,at:"2026-12-23T18:40:55+00:00",channel:"mcp",client:"Claude Code",action:"query",connection:"Vendas",sql:"DELETE FROM pedidos",row_count:null,truncated:false,duration_ms:0,error:"Only reading is allowed"},
   {id:1,at:"2026-12-23T18:40:00+00:00",channel:"cli",client:"",action:"tables",connection:"Loja/Filial/Caixa",sql:"",row_count:1,truncated:false,duration_ms:35,error:null}];
 runtime.request=async<T,>(method:string,params:Record<string,unknown>={}):Promise<T>=>{
   calls.push({method,params});
