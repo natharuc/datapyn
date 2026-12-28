@@ -38,7 +38,9 @@ def main():
                 "db_type": "sqlserver", "host": "smoke.database.windows.net", "port": 1433, "database": "main",
                 "sqlserver_auth_mode": "entra_mfa", "driver": "ODBC Driver 18 for SQL Server"}}]}), encoding="utf-8")
         # Nothing of the app or of the build may help the command: a terminal has none of it.
-        environment = {name: value for name, value in os.environ.items() if not name.startswith("DATAPYN_")}
+        # Only a package that was unpacked, and not installed, has to say where it is.
+        environment = {name: value for name, value in os.environ.items()
+                       if not name.startswith("DATAPYN_") or name == "DATAPYN_TAURI_SEED_ROOT"}
         environment["DATAPYN_RUNTIME_STATE_PATH"] = folder
 
         def run(*arguments, code=0):
