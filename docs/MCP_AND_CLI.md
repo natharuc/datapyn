@@ -148,8 +148,9 @@ As senhas escritas em comandos como `CREATE USER` são trocadas por `***`.
   Codex, aumente `startup_timeout_sec` do servidor em `~/.codex/config.toml`.
 - **`datapyn` não é reconhecido:** abra um terminal novo. No Linux e no macOS,
   `~/.local/bin` precisa estar no `PATH`.
-- **A conexão pede login no navegador:** a janela abre no seu computador. O agente
-  espera até dois minutos.
+- **A conexão pede login no navegador:** o agente usa o login que você já fez no
+  DataPyn. Quando ele vence, a janela abre no seu computador, e o agente espera até
+  dois minutos.
 
 Os testes automáticos usam bancos SQLite temporários e servidores falsos. O resultado em
 um servidor real depende das permissões de cada ambiente.

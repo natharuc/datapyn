@@ -239,19 +239,14 @@ def normalize_sqlserver_auth_mode(auth_mode: str = "", use_windows_auth: bool = 
 
 
 def _get_sqlserver_entra_cache_name(host: str) -> str:
-    """Keep Tauri's encrypted MSAL cache separate from legacy and other profiles."""
-    explicit_workspace = os.environ.get("DATAPYN_WORKSPACE_PATH")
-    if explicit_workspace:
-        import hashlib
+    """One encrypted MSAL cache for each workspace and server."""
+    import hashlib
+    from datapyn_runtime.paths import workspace_root
 
-        workspace = os.path.normcase(str(Path(explicit_workspace).expanduser().resolve()))
-        workspace_key = hashlib.sha256(workspace.encode("utf-8")).hexdigest()[:24]
-        host_key = hashlib.sha256(str(host).strip().casefold().encode("utf-8")).hexdigest()[:24]
-        return f"datapyn_tauri_sqlserver_{workspace_key}_{host_key}"
-    # The PyQt application has no explicit headless workspace. Preserve its
-    # existing MSAL name so this distribution never migrates or replaces it.
-    safe_host = host.replace(".", "_").replace(":", "_").replace("/", "_")
-    return f"datapyn_sqlserver_{safe_host}"
+    workspace = os.path.normcase(str(workspace_root()))
+    workspace_key = hashlib.sha256(workspace.encode("utf-8")).hexdigest()[:24]
+    host_key = hashlib.sha256(str(host).strip().casefold().encode("utf-8")).hexdigest()[:24]
+    return f"datapyn_tauri_sqlserver_{workspace_key}_{host_key}"
 
 
 def _get_sqlserver_auth_record_path(host: str) -> Path:
@@ -351,7 +346,7 @@ def _create_sqlserver_mfa_credential(host: str, login_hint: str = "", tenant_id:
     if authentication_record is not None:
         kwargs["authentication_record"] = authentication_record
 
-    if sys.platform in {"darwin", "linux"} and os.environ.get("DATAPYN_WORKSPACE_PATH"):
+    if sys.platform in {"darwin", "linux"}:
         # Azure Identity's macOS persistence uses one fixed service/account
         # pair even when options.name differs. Isolate the actual Keychain item,
         # not only its signal file, without changing the SDK's global factory.
@@ -453,15 +448,12 @@ def get_connector_switch_chip_value(connector) -> str:
 
 
 def _get_oauth_cache_dir() -> Path:
-    """Use explicit workspace settings in headless kernels and Qt in the legacy UI."""
-    explicit_workspace = os.environ.get("DATAPYN_WORKSPACE_PATH")
-    if explicit_workspace:
-        config_dir = Path(explicit_workspace) / "oauth_cache"
-        config_dir.mkdir(parents=True, exist_ok=True)
-        return config_dir
-    from src.core.workspace_service import get_workspace_service
+    """Where the sign-ins through the browser are kept, one folder for each workspace."""
+    from datapyn_runtime.paths import workspace_root
 
-    return get_workspace_service().get_config_dir("oauth_cache")
+    config_dir = workspace_root() / "oauth_cache"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    return config_dir
 
 
 def _get_oauth_token_cache_path(host: str) -> Path:

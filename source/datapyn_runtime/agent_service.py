@@ -653,6 +653,8 @@ class AgentService:
             pyodbc.pooling = False  # The driver would keep a closed session, and its database in use, for a while.
         if target.db_type in DOCUMENT_DATABASES:
             config["query_timeout"] = read_access(target.folder)["timeout_seconds"]
+        # A sign-in through the browser belongs to one workspace. This is where the app leaves it.
+        os.environ["DATAPYN_WORKSPACE_PATH"] = str(target.folder)
         connect = self._connect
         if connect is None:
             from .database import connect

@@ -269,12 +269,6 @@ def probe_status(spec: AgentSpec) -> StatusKind:
     return "ready"
 
 
-def default_cwd() -> str:
-    from src.core.workspace_service import get_workspace_service
-
-    return str(get_workspace_service().current_workspace)
-
-
 def hidden_popen_kwargs() -> dict:
     """Windows: hide console windows when spawning ACP agents."""
     import subprocess

@@ -6,25 +6,20 @@ import pytest
 from src.database import database_connector as connector
 
 
-@pytest.mark.parametrize("workspace", [None, ""])
-def test_legacy_entra_cache_name_is_unchanged_without_explicit_workspace(monkeypatch, workspace):
-    if workspace is None:
-        monkeypatch.delenv("DATAPYN_WORKSPACE_PATH", raising=False)
-    else:
-        monkeypatch.setenv("DATAPYN_WORKSPACE_PATH", workspace)
-    assert connector._get_sqlserver_entra_cache_name("tenant.database.windows.net:1433/sql") == (
-        "datapyn_sqlserver_tenant_database_windows_net_1433_sql"
-    )
+def test_the_cache_of_the_first_workspace_needs_no_setting(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATAPYN_RUNTIME_STATE_PATH", str(tmp_path))
+    monkeypatch.setenv("DATAPYN_WORKSPACE_PATH", str(tmp_path))
+    in_the_app = connector._get_sqlserver_auth_record_path("tenant.database.windows.net")
+    monkeypatch.delenv("DATAPYN_WORKSPACE_PATH")
+    assert connector._get_sqlserver_auth_record_path("tenant.database.windows.net") == in_the_app
+    assert in_the_app.parent == tmp_path / "oauth_cache"
 
 
-def test_tauri_entra_cache_is_stable_and_distinct_from_legacy(monkeypatch, tmp_path):
+def test_tauri_entra_cache_name_is_stable(monkeypatch, tmp_path):
     host = "tenant.database.windows.net"
-    monkeypatch.delenv("DATAPYN_WORKSPACE_PATH", raising=False)
-    legacy = connector._get_sqlserver_entra_cache_name(host)
     monkeypatch.setenv("DATAPYN_WORKSPACE_PATH", str(tmp_path / "profile"))
     name = connector._get_sqlserver_entra_cache_name(host)
     assert name.startswith("datapyn_tauri_sqlserver_")
-    assert name != legacy
     assert connector._get_sqlserver_entra_cache_name(host) == name
     assert not (tmp_path / "profile").exists(), "Computing a cache name must not create a profile"
 
@@ -146,15 +141,11 @@ def test_macos_tauri_cache_isolates_keychain_items_and_cae_without_reading_secre
         second.close()
 
 
-@pytest.mark.parametrize("platform, workspace", [("win32", True), ("linux", False), ("darwin", False)])
-def test_platforms_and_legacy_keep_the_original_browser_credential(monkeypatch, tmp_path, platform, workspace):
+def test_windows_keeps_the_original_browser_credential(monkeypatch, tmp_path):
     import azure.identity
 
-    monkeypatch.setattr(connector, "sys", SimpleNamespace(platform=platform))
-    if workspace:
-        monkeypatch.setenv("DATAPYN_WORKSPACE_PATH", str(tmp_path))
-    else:
-        monkeypatch.delenv("DATAPYN_WORKSPACE_PATH", raising=False)
+    monkeypatch.setattr(connector, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setenv("DATAPYN_WORKSPACE_PATH", str(tmp_path))
     captured = {}
     expected = object()
 

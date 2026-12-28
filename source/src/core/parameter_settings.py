@@ -58,7 +58,10 @@ def get_shared_parameter_delimiter() -> str:
     explicit = os.environ.get("DATAPYN_SHARED_PARAMETER_DELIMITER")
     if explicit is not None:
         return _resolve_stored_delimiter(explicit)
-    from PyQt6.QtCore import QSettings
+    try:
+        from PyQt6.QtCore import QSettings
+    except ImportError:  # Only the old interface keeps it there.
+        return DEFAULT_SHARED_PARAMETER_DELIMITER
 
     stored = QSettings("DataPyn", "DataPyn").value(
         "parameters/shared_delimiter",

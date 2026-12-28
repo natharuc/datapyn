@@ -31,25 +31,40 @@ def main():
             database.execute("INSERT INTO orders VALUES ('São Paulo', 12.5)")
             database.commit()
         (state / "connections.json").write_text(json.dumps({"version": 1, "groups": [], "connections": [
-            {"id": "shop", "name": "Shop", "config": {"db_type": "sqlite", "database": str(state / "shop.sqlite")}}]}), encoding="utf-8")
-        environment = {**os.environ, "DATAPYN_RUNTIME_STATE_PATH": folder}
+            {"id": "shop", "name": "Shop", "config": {"db_type": "sqlite", "database": str(state / "shop.sqlite")}},
+            {"id": "warehouse", "name": "Warehouse", "config": {
+                "db_type": "databricks", "host": "smoke.invalid", "port": 443, "database": "main", "http_path": "/sql/1.0/warehouses/a"}},
+            {"id": "server", "name": "Server", "config": {
+                "db_type": "sqlserver", "host": "smoke.database.windows.net", "port": 1433, "database": "main",
+                "sqlserver_auth_mode": "entra_mfa", "driver": "ODBC Driver 18 for SQL Server"}}]}), encoding="utf-8")
+        # Nothing of the app or of the build may help the command: a terminal has none of it.
+        environment = {name: value for name, value in os.environ.items() if not name.startswith("DATAPYN_")}
+        environment["DATAPYN_RUNTIME_STATE_PATH"] = folder
 
         def run(*arguments, code=0):
             done = subprocess.run([*command, *arguments], env=environment, cwd=folder, capture_output=True, encoding="utf-8", timeout=120)
             assert done.returncode == code, (arguments, done.returncode, done.stdout, done.stderr)
-            return done.stdout
+            return done.stderr if code else done.stdout
 
         version = run("--version").strip()
         if not Path(command[0]).name.startswith("datapyn-runtime"):  # Which learns the version from the command.
             assert version == f"DataPyn {json.loads((ROOT / 'desktop/package.json').read_text(encoding='utf-8'))['version']}", version
         run("connections", code=1)  # Access starts off.
-        (state / "agent_access.json").write_text(json.dumps({"version": 1, "enabled": True, "connections": ["shop"], "locale": "en-US"}), encoding="utf-8")
+        (state / "agent_access.json").write_text(json.dumps(
+            {"version": 1, "enabled": True, "connections": ["shop", "warehouse", "server"], "locale": "en-US"}), encoding="utf-8")
         assert json.loads(run("query", "Shop", "SELECT city, total FROM orders", "--json"))["rows"] == [["São Paulo", 12.5]]
         run("export", "Shop", "orders.xlsx", "SELECT * FROM orders")
         assert (state / "orders.xlsx").stat().st_size > 1_000
         run("query", "Shop", "DELETE FROM orders", code=1)
         assert json.loads(run("execute", "Shop", "CREATE TABLE notes (n INT); INSERT INTO notes VALUES (1), (2)", "--json"))["commands"][1][
             "rows_affected"] == 2
+
+        # Two that sign in through the browser. Nothing gets past this closed proxy, so none opens here.
+        # The command must have everything that it needs until there.
+        environment["HTTPS_PROXY"] = "http://127.0.0.1:1"
+        for connection in ("Warehouse", "Server"):
+            answer = run("query", connection, "SELECT 1", code=1)
+            assert "No module named" not in answer, answer
 
         started = time.monotonic()
         with subprocess.Popen([*command, "mcp"], env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8") as server:

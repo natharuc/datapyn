@@ -11,7 +11,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from .agent import ActionRequest, IAcpAgent, QuestionRequest
 from .agents.factory import create_acp_agent
 from .binding import TabChatState
-from .catalog import default_cwd, get_agent
+from .catalog import get_agent
 from .mcp_host import PyniaMcpHost
 from .permission import (
     HTTP_PROBE_REJECT_MESSAGE,
@@ -25,6 +25,12 @@ from .session_config import composer_selectors
 from .turn_context import collect_tab_context, format_acp_prompt_parts
 
 logger = logging.getLogger(__name__)
+
+
+def default_cwd() -> str:
+    from src.core.workspace_service import get_workspace_service
+
+    return str(get_workspace_service().current_workspace)
 
 
 class _TabListener:

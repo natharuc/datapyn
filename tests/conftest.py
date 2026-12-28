@@ -100,6 +100,10 @@ def isolate_workspace_for_tests(tmp_path_factory):
     # Configurar para testes
     workspace_service.DEFAULT_WORKSPACE_PATH = test_workspace
     workspace_service._workspace_service_instance = None  # Reset singleton
+
+    # Os logins pelo navegador ficam na pasta do app Tauri. A do usuario nunca entra nos testes.
+    original_state = os.environ.get("DATAPYN_RUNTIME_STATE_PATH")
+    os.environ["DATAPYN_RUNTIME_STATE_PATH"] = str(test_workspace)
     
     # Tambem limpar QSettings do Workspaces para testes
     from PyQt6.QtCore import QSettings
@@ -116,6 +120,10 @@ def isolate_workspace_for_tests(tmp_path_factory):
     # Restaurar valores originais apos todos os testes
     workspace_service.DEFAULT_WORKSPACE_PATH = original_default_path
     workspace_service._workspace_service_instance = None  # Reset para proximo uso
+    if original_state is None:
+        os.environ.pop("DATAPYN_RUNTIME_STATE_PATH", None)
+    else:
+        os.environ["DATAPYN_RUNTIME_STATE_PATH"] = original_state
 
     # Restaurar QSettings. Recriar o objeto: o `test_settings` da abertura da
     # sessao pode ter tido seu objeto C++ destruido se algum teste recriou o
