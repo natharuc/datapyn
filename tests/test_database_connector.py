@@ -1290,6 +1290,20 @@ INSERT INTO users VALUES (1, 'test');"""
         assert "DELIMITER" not in result[0]
         assert "SHA1(p_senha)" in result[0]
 
+    @pytest.mark.parametrize("routine", [
+        "CREATE PROCEDURE p()\nBEGIN\n    UPDATE t SET n = 1;\n    SELECT ROW_COUNT();\nEND",
+        "CREATE DEFINER = 'ana'@'%' FUNCTION f(a INT) RETURNS INT DETERMINISTIC BEGIN DECLARE b INT; SET b = a; RETURN b; END",
+        "CREATE TRIGGER g BEFORE INSERT ON t FOR EACH ROW BEGIN IF NEW.n > 1 THEN SET NEW.n = 1; END IF; SET NEW.m = 2; END",
+        "CREATE PROCEDURE p() BEGIN CASE x WHEN 1 THEN SELECT 1; ELSE SELECT 2; END CASE; SELECT CASE WHEN 1 THEN 'end' END; END",
+        "CREATE PROCEDURE p() BEGIN BEGIN SELECT 'BEGIN'; END; WHILE a DO SELECT 1; END WHILE; /* END */ SELECT 2; END",
+        "CREATE PROCEDURE p() UPDATE t SET n = 1",
+    ])
+    def test_a_routine_without_delimiter_stays_whole(self, routine):
+        """Only the mysql client needs DELIMITER, so the server takes the routine as it is"""
+        assert self._split(routine) == [routine]
+        assert self._split(f"SELECT 1;\n{routine};\nSELECT 'END; BEGIN'; BEGIN; DELETE FROM t; COMMIT;") == [
+            "SELECT 1", routine, "SELECT 'END; BEGIN'", "BEGIN", "DELETE FROM t", "COMMIT"]
+
     def test_only_delimiter_directives_returns_empty(self):
         """Only DELIMITER directives with no actual SQL returns empty list"""
         query = "DELIMITER $$\nDELIMITER ;"

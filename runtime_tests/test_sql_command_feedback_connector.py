@@ -329,6 +329,51 @@ def test_sqlserver_declare_never_receives_a_later_dml_count():
     assert result.attrs["datapyn_command_results"] == [feedback(1, "DECLARE"), feedback(2, "DELETE", 7), feedback(3, "UPDATE", 2)]
 
 
+def test_sqlserver_gives_a_count_to_the_command_that_changed_rows():
+    batch = ("CREATE TABLE t (n INT); INSERT INTO t VALUES (1), (2); WAITFOR DELAY '00:00:01'; PRINT 'a'; UPDATE t SET n = 0;"
+             "TRUNCATE TABLE t; minha_procedure; DROP TABLE t")
+    connector, _physical = connector_for("sqlserver", {batch: [Result(2), Result(1), Result(3)]})
+    result = connector.execute_query(batch)
+    assert result.attrs["datapyn_command_results"] == [
+        feedback(1, "CREATE"), feedback(2, "INSERT", 2), feedback(3, "WAITFOR"), feedback(4, "PRINT"), feedback(5, "UPDATE", 1), feedback(6, "TRUNCATE"),
+        feedback(7, "MINHA_PROCEDURE", 3), feedback(8, "DROP")]
+
+
+@pytest.mark.parametrize("category, message, fails", [
+    ("[01000] (0)", "[01000] [Microsoft][ODBC Driver 18 for SQL Server][SQL Server]10 percent processed. (0)", False),
+    ("01003", "Null value is eliminated by an aggregate", False), ("[42000] (50000)", "erro de verdade", True)])
+def test_sqlserver_notices_are_not_errors(category, message, fails):
+    connector, _physical = connector_for("sqlserver", {})
+    cursor = SimpleNamespace(messages=[(category, message)])
+    assert connector._sqlserver_deferred_error(cursor) == (message if fails else None)
+
+
+@pytest.mark.parametrize("db_type", ["sqlserver", "postgresql", "mysql"])
+def test_a_reader_takes_each_result_in_place_of_the_whole_table(db_type):
+    connector, physical = connector_for(db_type, {"SELECT n FROM t": [Result(-1, ("n",), ((1,), (2,), (3,)))]})
+    read = []
+
+    def reader(cursor, columns):
+        read.append((columns, cursor.fetchmany(2)))
+        return pd.DataFrame(columns=columns)
+    connector.result_reader = reader
+    assert connector.execute_query("SELECT n FROM t").empty
+    assert read == [(["n"], [(1,), (2,)])] and physical.executed.count("SELECT n FROM t") == 1
+
+
+def test_sqlserver_batches_that_fail_are_an_error_to_a_reader():
+    plan = {"SELECT n FROM t": [Result(-1, ("n",), ((1,),))], "FALHA": [pyodbc.Error("42000", "nao deu")], "DELETE FROM t": [Result(4)]}
+    connector, _physical = connector_for("sqlserver", {key: list(value) for key, value in plan.items()})
+    frames = connector.execute_query("SELECT n FROM t\nGO\nFALHA\nGO\nDELETE FROM t")
+    assert "nao deu" in frames[-1]["Error"][0], "the screen shows it next to the results"
+    connector, physical = connector_for("sqlserver", plan)
+    connector.result_reader = lambda cursor, columns: pd.DataFrame(columns=columns)
+    with pytest.raises(Exception, match="nao deu"):
+        connector.execute_query("SELECT n FROM t\nGO\nFALHA\nGO\nDELETE FROM t")
+    assert physical.executed == ["SELECT n FROM t", "FALHA", "DELETE FROM t"]
+    assert connector.get_last_command_results() == [feedback(3, "DELETE", 4)]
+
+
 def test_sqlserver_insert_select_and_union_are_not_split_into_fake_commands():
     statement = "INSERT INTO t (n)\nSELECT n FROM source\nUNION ALL\nSELECT n FROM other"
     connector, _physical = connector_for("sqlserver", {statement: [Result(8)]})

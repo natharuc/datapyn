@@ -104,6 +104,24 @@ def sql_statements(code, db_type=""):
     return statements
 
 
+_ROUTINE = re.compile(
+    r"\s*(?:CREATE|ALTER)\s+(?:OR\s+(?:REPLACE|ALTER)\s+)?(?:DEFINER\s*=[^;]*?\s)?(?:AGGREGATE\s+)?"
+    r"(?:PROCEDURE|PROC|FUNCTION|TRIGGER|EVENT)\b", re.IGNORECASE)
+# IF, LOOP, WHILE and REPEAT have an END of their own, so only these two open what a bare END closes.
+_BLOCK = re.compile(r"\bEND\s+(?:IF|LOOP|WHILE|REPEAT|FOR)\b|\b(?P<close>END(?:\s+CASE)?)\b|\b(?P<open>BEGIN|CASE)\b",
+                    re.IGNORECASE)
+
+
+def starts_routine(code, db_type=""):
+    return bool(_ROUTINE.match(sql_code_mask(code, db_type, identifiers=True)))
+
+
+def open_blocks(code, db_type=""):
+    """How many BEGIN and CASE the text leaves open. Negative when it closes earlier ones."""
+    words = _BLOCK.finditer(sql_code_mask(code, db_type, identifiers=True))
+    return sum(bool(word["open"]) - bool(word["close"]) for word in words)
+
+
 def changes_sql_context(code, db_type=""):
     """Identify scripts needing one post-execution context probe.
 

@@ -54,6 +54,12 @@ class SqlCommandResult(TypedDict):
     rows_affected: Optional[int]
 
 
+# SQL Server never counts rows for these, so a count belongs to a later command.
+# A procedure may run without EXEC, and then its name is the command.
+_WITHOUT_ROW_COUNT = frozenset("""SET USE DECLARE PRINT RAISERROR THROW WAITFOR BEGIN SAVE COMMIT ROLLBACK
+    CREATE ALTER DROP TRUNCATE GRANT REVOKE DENY BACKUP RESTORE DBCC CHECKPOINT RECONFIGURE KILL
+    OPEN CLOSE DEALLOCATE""".split())
+
 # Fetch rows from DB cursors in bounded chunks.
 # the GIL for the whole result set, starving the Qt UI thread even though the
 # query runs in a worker thread. Chunking adds explicit yield points so the
@@ -546,6 +552,9 @@ class DatabaseConnector:
         self._ssh_tunnel = None
         self._last_command_results: list[SqlCommandResult] = []
         self.command_result_callback: Optional[Callable[[SqlCommandResult], None]] = None
+        # Takes (cursor, columns) of each result and returns the frame that stands for it.
+        # AI agents use it to read a long result in parts, or only its first rows.
+        self.result_reader: Optional[Callable[[Any, list], pd.DataFrame]] = None
         self.automatic_transactions = True
         self._manual_engine = None
         self._manual_raw_conn = None
@@ -2292,11 +2301,15 @@ class DatabaseConnector:
         if not columns:
             return pd.DataFrame()
         try:
-            rows = fetch_rows_chunked(cursor, is_cancelled=lambda: self._cancelled)
+            return self._read_result(cursor, columns)
         except Exception as exc:
             self._raise_if_connection_lost(exc)
             raise
-        return records_to_dataframe(rows, columns)
+
+    def _read_result(self, cursor, columns: list) -> pd.DataFrame:
+        if self.result_reader is not None:
+            return self.result_reader(cursor, columns)
+        return records_to_dataframe(fetch_rows_chunked(cursor, is_cancelled=lambda: self._cancelled), columns)
 
     def _capture_mysql_thread_id(self, cursor) -> None:
         if self.db_type not in ("mysql", "mariadb"):
@@ -2603,7 +2616,9 @@ class DatabaseConnector:
                 # RAISERROR severity <=10 must not turn into failed batches.
                 if int(getattr(value, "severity", 0) or 0) > 10:
                     return str(getattr(value, "text", None) or value)
-            elif category and category != "01000":
+            elif category and not str(category).lstrip("[").startswith("01"):
+                # pyodbc writes "[01000] (0)". The class 01 only informs: PRINT,
+                # the progress of BACKUP, a NULL left out of a sum.
                 return str(value)
         return None
 
@@ -2735,11 +2750,7 @@ class DatabaseConnector:
                         if has_result:
                             batch_had_data = True
                             columns = [col[0] for col in cursor.description]
-                            rows = fetch_rows_chunked(
-                                cursor, is_cancelled=lambda: self._cancelled
-                            )
-                            df = records_to_dataframe(rows, columns)
-                            dataframes.append(df)
+                            dataframes.append(self._read_result(cursor, columns))
                             rows_affected = getattr(cursor, "rowcount", None)
 
                         # SQL Server runs the whole batch once (variables,
@@ -2755,7 +2766,7 @@ class DatabaseConnector:
                             if not has_result and not self._is_data_command(statement):
                                 # These commands need not emit an ODBC token;
                                 # a DML rowcount must not be assigned to SET/USE.
-                                if isinstance(rows_affected, Integral) and rows_affected >= 0 and label in {"SET", "USE", "DECLARE", "PRINT", "BEGIN", "COMMIT", "ROLLBACK"}:
+                                if isinstance(rows_affected, Integral) and rows_affected >= 0 and label in _WITHOUT_ROW_COUNT:
                                     continue
                                 candidate = index
                                 break
@@ -2868,7 +2879,7 @@ class DatabaseConnector:
             # Build error summary if there were failures
             if errors:
                 error_summary = "\n".join(errors)
-                if dataframes:
+                if dataframes and self.result_reader is None:
                     # Append error info as an extra DataFrame so the user sees both results and errors
                     error_df = pd.DataFrame({"Error": errors})
                     dataframes.append(error_df)
@@ -3061,6 +3072,8 @@ class DatabaseConnector:
         - Single-line comments (-- and #)
         - Multi-line comments (/* ... */)
         - Escaped quotes inside strings
+        - Routines without DELIMITER: the semicolons until the END of the
+          body belong to it
 
         Args:
             query: Full SQL script, possibly containing DELIMITER directives
@@ -3070,11 +3083,15 @@ class DatabaseConnector:
         """
         import re
 
+        from datapyn_runtime.sql_context import open_blocks, starts_routine
+
         statements = []
         delimiter = ";"
         current = []
         i = 0
         text = query
+        may_have_routines = re.search(r"\b(?:PROCEDURE|FUNCTION|TRIGGER|EVENT)\b", text, re.IGNORECASE)
+        blocks = seen = 0  # Open in the routine being read, and what of it was counted.
 
         while i < len(text):
             c = text[i]
@@ -3157,6 +3174,16 @@ class DatabaseConnector:
 
             # Check for current delimiter
             if text[i : i + len(delimiter)] == delimiter:
+                if delimiter == ";" and may_have_routines:
+                    part = "".join(current[seen:])
+                    if seen or starts_routine(part, "mysql"):
+                        blocks += open_blocks(part, "mysql")
+                    if blocks > 0:
+                        current.append(delimiter)
+                        seen = len(current)
+                        i += 1
+                        continue
+                    blocks = seen = 0
                 stmt = "".join(current).strip()
                 if stmt:
                     statements.append(stmt)
