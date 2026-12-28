@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.0"><img src="https://img.shields.io/badge/Tauri-1.4.0-blue.svg" alt="Version"></a>
+  <a href="https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.1"><img src="https://img.shields.io/badge/Tauri-1.4.1-blue.svg" alt="Version"></a>
   <img src="https://img.shields.io/badge/Python-3.12+-3776AB.svg?logo=python&logoColor=white" alt="Python">
   <img src="https://img.shields.io/badge/Tauri-2-24C8D8.svg?logo=tauri&logoColor=white" alt="Tauri">
   <img src="https://img.shields.io/badge/Monaco-VS_Code-007ACC.svg?logo=visualstudiocode&logoColor=white" alt="Monaco">
@@ -137,7 +137,7 @@ Como ligar, conectar cada agente e limitar o que ele pode fazer: [MCP e linha de
 
 ## Instalacao
 
-Instaladores Tauri: [release 1.4.0](https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.0). Os arquivos seguem o nome `DataPyn-Tauri-<versao>-<plataforma>`. O link `releases/latest` permanece reservado ao PyQt6 historico.
+Instaladores Tauri: [release 1.4.1](https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.1). Os arquivos seguem o nome `DataPyn-Tauri-<versao>-<plataforma>`. O link `releases/latest` permanece reservado ao PyQt6 historico.
 
 | Sistema | Artefato | Notas |
 |---------|----------|--------|
@@ -290,7 +290,7 @@ datapyn/
 npm --prefix desktop test
 npm --prefix desktop run build
 uv run pytest -c runtime_tests/pytest.ini runtime_tests -q
-node scripts/tauri/release.mjs verify-version tauri-v1.4.0
+node scripts/tauri/release.mjs verify-version tauri-v1.4.1
 
 # Contratos Rust (a partir de desktop/src-tauri)
 cargo fmt --check
