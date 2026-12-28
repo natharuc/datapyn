@@ -15,6 +15,7 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
+from functools import cache
 import difflib
 import hashlib
 from itertools import islice
@@ -36,7 +37,8 @@ from .connection_catalog import ConnectionCatalog
 from .database_capabilities import DOCUMENT_DATABASES
 from .values import JS_SAFE_INTEGER, document_value, scalar
 
-CONNECT_SECONDS = 120  # The person may have to sign in through the browser.
+CONNECT_SECONDS = 120  # The server may still be starting.
+SIGN_IN_SECONDS = 120  # The person may be away when the browser opens.
 IDLE_SECONDS = 300
 MAX_CONNECTIONS = 8
 CATALOG_SECONDS = 60
@@ -95,6 +97,7 @@ class AgentCall:
     def __init__(self, receive=None):
         self.cancelled = False
         self.timed_out = 0
+        self.sign_in_ends = None  # Until when the person may still sign in through the browser.
         self.receive = receive
         self.started = False  # Some rows are already on their way.
         self._parts = queue.Queue(maxsize=4)
@@ -183,6 +186,20 @@ class AgentCall:
             with guard:
                 finished.set()
             wake.set()
+
+
+@cache
+def _notice_sign_ins():
+    """Know when a connection opens the browser. The system still chooses it and opens the page."""
+    import webbrowser
+
+    class Notice(webbrowser.BaseBrowser):
+        def open(self, url, new=0, autoraise=True):
+            call = getattr(threading.current_thread(), "call", None)
+            if call:
+                call.sign_in_ends = time.monotonic() + SIGN_IN_SECONDS
+            return False
+    webbrowser.register("datapyn-agent", None, Notice("datapyn-agent"), preferred=True)
 
 
 class Session:
@@ -277,6 +294,7 @@ class ConnectionThread(threading.Thread):
         self.writes = writes
         self.jobs = queue.SimpleQueue()
         self.pending = 0
+        self.call = None
         self.used = time.monotonic()
         self.session = None
         self.outdated = False
@@ -313,7 +331,9 @@ class ConnectionThread(threading.Thread):
             call.check()
             outdated, self.outdated = self.outdated, False
             if self.session is None:
+                self.call = call
                 self.session = Session(self.opener())
+                self.call = call.sign_in_ends = None
             elif outdated:
                 self.session.forget()
             try:
@@ -655,6 +675,8 @@ class AgentService:
             config["query_timeout"] = read_access(target.folder)["timeout_seconds"]
         # A sign-in through the browser belongs to one workspace. This is where the app leaves it.
         os.environ["DATAPYN_WORKSPACE_PATH"] = str(target.folder)
+        if target.db_type in {"sqlserver", "databricks", "cosmosdb"}:
+            _notice_sign_ins()
         connect = self._connect
         if connect is None:
             from .database import connect
@@ -706,11 +728,19 @@ class AgentService:
                                               "The connection was closed before the statement started, and nothing ran. Try again."))
                     continue
                 deadline = deadline or time.monotonic() + CONNECT_SECONDS + seconds + 20
-                if time.monotonic() >= deadline:
-                    # The driver ignored the interruption. Leave it behind.
+                sign_in_ends = call.sign_in_ends
+                if time.monotonic() >= (sign_in_ends or deadline):
+                    # Nobody signed in, or the driver ignored the interruption. Leave it behind.
                     with self._lock:
                         if self._threads.get(target) is thread:
                             self._threads.pop(target).stop()
+                    if sign_in_ends:
+                        call.timed_out = SIGN_IN_SECONDS  # A sign-in after this is kept, but the statement never runs.
+                        raise AgentError(text(
+                            f"A conexão pede login no navegador e não abriu em {SIGN_IN_SECONDS} s. Nada rodou. "
+                            "Abra essa conexão no DataPyn, faça o login e tente de novo.",
+                            f"The connection signs in through the browser and did not open in {SIGN_IN_SECONDS} s. Nothing ran. "
+                            "Open this connection in DataPyn, sign in and try again."))
                     call.timed_out = call.timed_out or seconds
                     call.check()
             while call.deliver():

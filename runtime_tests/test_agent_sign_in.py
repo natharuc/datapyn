@@ -2,15 +2,18 @@
 
 import json
 from pathlib import Path
+import threading
+import time
 from types import SimpleNamespace
+import webbrowser
 
 import azure.identity
 import pyodbc
 import pytest
 
-from datapyn_runtime import profiles
+from datapyn_runtime import agent_service, profiles
 from datapyn_runtime.agent_access import write_access
-from datapyn_runtime.agent_service import AgentService
+from datapyn_runtime.agent_service import AgentError, AgentService
 from datapyn_runtime.supervisor import Supervisor
 from src.database import database_connector
 from test_databricks_qualified_sql import physical_databricks
@@ -115,3 +118,58 @@ def test_the_agent_leaves_nothing_outside_the_workspace(app, agent, microsoft, t
     agent.query("Server", "SELECT 1")
     folder = app(lambda: Path(database_connector._get_oauth_cache_dir()))
     assert [path.parent for path in tmp_path.rglob("*_auth_record.json")] == [folder]
+
+
+@pytest.fixture
+def browser(monkeypatch):
+    """The pages that would open."""
+    pages = []
+
+    class Browser(webbrowser.BaseBrowser):
+        def open(self, url, new=0, autoraise=True):
+            pages.append(url)
+            return True
+    monkeypatch.setattr(webbrowser, "_tryorder", ["test"])
+    monkeypatch.setattr(webbrowser, "_browsers", {"test": [None, Browser("test")]})
+    agent_service._notice_sign_ins.cache_clear()
+    yield pages
+    agent_service._notice_sign_ins.cache_clear()
+
+
+@pytest.mark.parametrize("ask", [lambda agent: agent.query("Server", "SELECT 1"),
+                                 lambda agent: agent.execute("Server", "DELETE FROM orders")])
+def test_a_sign_in_that_nobody_completes_does_not_hold_the_agent(app, agent, microsoft, browser, monkeypatch, ask):
+    monkeypatch.setattr(agent_service, "SIGN_IN_SECONDS", .5)
+    person, connected, executed = threading.Event(), threading.Event(), []
+
+    def authenticate(*_, **__):
+        assert webbrowser.open("https://login.example.invalid")
+        assert person.wait(30)
+        return PERSON
+
+    def connect(*_, **__):
+        connected.set()
+        return OdbcConnection(False)
+    monkeypatch.setattr(azure.identity.InteractiveBrowserCredential, "authenticate", authenticate)
+    monkeypatch.setattr(pyodbc, "connect", connect)
+    monkeypatch.setattr(database_connector.DatabaseConnector, "execute_query", lambda _, sql, **__: executed.append(sql))
+    started = time.monotonic()
+    with pytest.raises(AgentError, match="did not open in 0.5 s. Nothing ran. .*sign in and try again"):
+        ask(agent)
+    assert time.monotonic() - started < 10 and browser == ["https://login.example.invalid"]
+    # The person comes back later. The sign-in is kept, and the statement that nobody waits for never runs.
+    person.set()
+    assert connected.wait(30)
+    time.sleep(.5)
+    assert executed == [] and app(lambda: database_connector._read_sqlserver_auth_record(SERVER)).username == PERSON.username
+
+
+def test_a_server_that_is_still_starting_is_not_a_sign_in(app, agent, microsoft, browser, monkeypatch):
+    app(lambda: database_connector._write_sqlserver_auth_record(SERVER, PERSON))
+    monkeypatch.setattr(agent_service, "SIGN_IN_SECONDS", .2)
+
+    def connect(*_, **__):
+        time.sleep(1)
+        return OdbcConnection(False)
+    monkeypatch.setattr(pyodbc, "connect", connect)
+    assert agent.query("Server", "SELECT 1")["rows"] == [[1]] and browser == []
