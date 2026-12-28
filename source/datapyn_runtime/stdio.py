@@ -38,6 +38,24 @@ def detach_child_stdin():
     return null_input
 
 
+def private_stdin():
+    """Read the input through a descriptor of its own, and leave NUL as the standard one.
+
+    While a thread waits for a pipe, Windows blocks whoever asks about that pipe.
+    The first import of NumPy asks about descriptor 0. On another thread it would
+    only finish when the next message arrives, and the one who sends the messages
+    is waiting for the answer. Drivers and children cannot take the messages either.
+    """
+    source = os.fdopen(os.dup(0), "rb")
+    null_fd = os.open(os.devnull, os.O_RDONLY)
+    try:
+        os.dup2(null_fd, 0)
+    finally:
+        os.close(null_fd)
+    set_windows_standard_handle(-10, 0)
+    return source
+
+
 def isolate_kernel_output():
     """Discard native writes; Python prints use the typed output stream."""
     null_fd = os.open(os.devnull, os.O_WRONLY)

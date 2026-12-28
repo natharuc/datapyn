@@ -267,15 +267,11 @@ def serve(service, source, output, version):
 
 
 def main():
-    from .stdio import detach_child_stdin
-    child_stdin = detach_child_stdin()
+    from .stdio import private_stdin
+    source = private_stdin()
     # A driver that prints something must not break the protocol.
     output = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)
     sys.stdout = sys.stderr
-    try:
-        serve(AgentService(channel="mcp"), sys.stdin.buffer, output, os.environ.get("DATAPYN_TAURI_VERSION", "dev"))
-    finally:
-        if child_stdin is not None:
-            child_stdin.close()
+    serve(AgentService(channel="mcp"), source, output, os.environ.get("DATAPYN_TAURI_VERSION", "dev"))
     return 0
