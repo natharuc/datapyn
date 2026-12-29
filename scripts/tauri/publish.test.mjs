@@ -111,6 +111,9 @@ test("publication verifies versioned assets and a separate candidate before prom
   assert.ok(releaseChanges.length >= 4);
   assert.ok(releaseChanges.every(call => call.body.make_latest === "false"));
   assert.equal(releaseChanges.at(-1).body.prerelease, true);
+  const page = releaseChanges.find(call => call.body.tag_name === "tauri-v1.0.0").body.body;
+  assert.match(page, /^## O que mudou\n- O comando `datapyn` abre mais rápido\.\n\n## What changed\n- The `datapyn` command opens faster\.\n\n## Downloads\n/);
+  assert.equal(releaseChanges.find(call => call.body.draft === false).body.body, page);
   const uploads = mock.calls.filter(call => call.upload);
   assert.equal(uploads[0].upload, "tauri-v1.0.0");
   assert.ok(uploads[0].files.some(file => file.endsWith(".dmg")));

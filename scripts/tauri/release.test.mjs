@@ -3,8 +3,10 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { artifactBaseUrl, combineRelease, compareVersions, prepareWorkflowRequest, publishedReleaseExists, RELEASE_CHANNEL, RELEASE_PLATFORMS, releaseRequest, releaseVersion, signedConfiguration, stageRelease, UPDATE_ENDPOINT, updateManifest, validateManifest, verifyReleaseVersion, workflowRequest } from "./release.mjs";
-import { completeRelease, fixturePlatforms, temporaryRelease } from "./release-fixtures.mjs";
+import { artifactBaseUrl, combineRelease, compareVersions, prepareWorkflowRequest, publishedReleaseExists, RELEASE_CHANNEL, RELEASE_PLATFORMS, releaseChanges, releaseRequest, releaseVersion, signedConfiguration, stageRelease, UPDATE_ENDPOINT, updateManifest, validateManifest, verifyReleaseVersion, workflowRequest } from "./release.mjs";
+import { completeRelease, fixtureChanges, fixturePlatforms, temporaryRelease } from "./release-fixtures.mjs";
+
+const changelog = version => `# O que mudou\n\n## ${version} (2026-01-02)\n\n### Português\n\n- Primeira.\n- Segunda, com \`código\`.\n\n### English\n\n- First.\n- Second, with \`code\`.\n`;
 
 test("signed builds cannot consume the PyQt latest release or leak a private key into configuration", () => {
   assert.throws(() => signedConfiguration({}), /require/);
@@ -50,6 +52,7 @@ function workflowFixture(t) {
   writeFileSync(join(repositoryRoot, "desktop/package.json"), JSON.stringify({ version: "1.0.1" }));
   writeFileSync(join(repositoryRoot, "desktop/src-tauri/Cargo.toml"), '[package]\nversion = "1.0.1"\n');
   writeFileSync(join(repositoryRoot, "desktop/src-tauri/tauri.conf.json"), JSON.stringify({ version: "1.0.1", identifier: "app.datapyn.tauri" }));
+  writeFileSync(join(repositoryRoot, "CHANGELOG.md"), changelog("1.0.1"));
   const git = args => {
     const result = spawnSync("git", ["-c", "user.name=Release Test", "-c", "user.email=release-test@example.invalid", "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", ...args], { cwd: repositoryRoot, encoding: "utf8", shell: false, windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
@@ -163,11 +166,41 @@ test("tag verification checks only Tauri versions and its isolated application i
   writeFileSync(join(root, "desktop/package.json"), JSON.stringify({ version: "1.0.0" }));
   writeFileSync(join(root, "desktop/src-tauri/Cargo.toml"), '[package]\nversion = "1.0.0"\n');
   writeFileSync(join(root, "desktop/src-tauri/tauri.conf.json"), JSON.stringify({ version: "1.0.0", identifier: "app.datapyn.tauri" }));
+  writeFileSync(join(root, "CHANGELOG.md"), changelog("0.9.0"));
+  assert.throws(() => verifyReleaseVersion("tauri-v1.0.0", root), /must say what changed in 1\.0\.0/);
+  writeFileSync(join(root, "CHANGELOG.md"), changelog("1.0.0"));
   assert.equal(verifyReleaseVersion("tauri-v1.0.0", root), "1.0.0");
   assert.equal(readFileSync(join(root, "pyproject.toml"), "utf8"), '[project]\nversion = "99.0.0"\n');
   assert.throws(() => verifyReleaseVersion("tauri-v1.0.1", root), /must match/);
   writeFileSync(join(root, "desktop/src-tauri/tauri.conf.json"), JSON.stringify({ version: "1.0.0", identifier: "app.datapyn.desktop.preview" }));
   assert.throws(() => verifyReleaseVersion("tauri-v1.0.0", root), /isolated/);
+});
+
+test("the changelog gives each version the same list in both languages", t => {
+  const root = temporaryRelease(t), write = text => writeFileSync(join(root, "CHANGELOG.md"), text);
+  const changes = { "pt-BR": ["Primeira.", "Segunda, com `código`."], "en-US": ["First.", "Second, with `code`."] };
+  // The old application also had a 1.5.0, which must not answer for the current one.
+  const old = "# Versão antiga\n\n## v1.5.0 (2026-02-16)\n\n### Features\n\n- Old one.\n";
+  for (const text of [changelog("1.5.0") + "\n" + old, changelog("1.5.0").trimEnd(), (changelog("1.6.0") + "\n" + changelog("1.5.0")).replace(/\n/g, "\r\n")]) {
+    write(text);
+    assert.deepEqual(releaseChanges("1.5.0", root), changes);
+  }
+  const section = changelog("1.5.0");
+  for (const text of [
+    changelog("1.4.0") + "\n" + old, section + "\n" + section,
+    section.replace("### English", "### Inglês"), section.slice(0, section.indexOf("### English")), section.replace("- First.\n", ""),
+    section.replace("- Primeira.", "- Primeira, em\n  duas linhas."), section.replace("- First.", "- "), section.replace("### Português", "Resumo.\n\n### Português"),
+  ]) {
+    write(text);
+    assert.throws(() => releaseChanges("1.5.0", root), /must say what changed in 1\.5\.0/, text);
+  }
+});
+
+test("the version of this repository can be published", () => {
+  const root = new URL("../../", import.meta.url), { version } = JSON.parse(readFileSync(new URL("desktop/package.json", root), "utf8"));
+  assert.equal(verifyReleaseVersion(`tauri-v${version}`), version);
+  // Every other version of the current application, which has no "v" before the number.
+  for (const [, listed] of readFileSync(new URL("CHANGELOG.md", root), "utf8").matchAll(/^## (\d\S*)/gm)) assert.ok(releaseChanges(listed));
 });
 
 for (const [platform, name] of [["windows-x86_64", "DataPyn setup.exe"], ["linux-x86_64", "DataPyn.AppImage"], ["darwin-aarch64", "DataPyn Tauri.app.tar.gz"]]) {
@@ -228,15 +261,21 @@ test("publication requires all three platforms and preserves Linux/macOS install
   assert.equal(readFileSync(join(directory, "SHA256SUMS.txt"), "utf8").trim().split("\n").length, files.length - 1);
 });
 
+test("the update feed says what changed, by language and as text for the versions that only show text", t => {
+  const { manifest } = completeRelease(temporaryRelease(t));
+  assert.deepEqual(manifest.changes, fixtureChanges);
+  assert.equal(manifest.notes, "O que mudou\n- O comando `datapyn` abre mais rápido.\n\nWhat changed\n- The `datapyn` command opens faster.");
+});
+
 test("partial and mixed-version platform builds never promote a release", t => {
   const root = temporaryRelease(t);
   const input = fixturePlatforms(root);
   const path = join(input, "linux-x86_64", "manifest-linux-x86_64.json");
   const manifest = JSON.parse(readFileSync(path, "utf8"));
   writeFileSync(path, JSON.stringify({ ...manifest, version: "2.0.0" }));
-  assert.throws(() => combineRelease({ inputDirectory: input, outputDirectory: join(root, "complete"), version: "1.0.0" }), /immutable|matching/);
+  assert.throws(() => combineRelease({ inputDirectory: input, outputDirectory: join(root, "complete"), version: "1.0.0", changes: fixtureChanges }), /immutable|matching/);
   writeFileSync(path, JSON.stringify({ ...manifest, platforms: {} }));
-  assert.throws(() => combineRelease({ inputDirectory: input, outputDirectory: join(root, "complete"), version: "1.0.0" }), /platform/);
+  assert.throws(() => combineRelease({ inputDirectory: input, outputDirectory: join(root, "complete"), version: "1.0.0", changes: fixtureChanges }), /platform/);
 });
 
 test("publication retries generate byte-identical manifests and checksums from the original platform artifacts", t => {
@@ -244,8 +283,8 @@ test("publication retries generate byte-identical manifests and checksums from t
   const inputDirectory = fixturePlatforms(root);
   const first = join(root, "first");
   const retry = join(root, "retry");
-  combineRelease({ inputDirectory, outputDirectory: first, version: "1.0.0" });
-  combineRelease({ inputDirectory, outputDirectory: retry, version: "1.0.0" });
+  combineRelease({ inputDirectory, outputDirectory: first, version: "1.0.0", changes: fixtureChanges });
+  combineRelease({ inputDirectory, outputDirectory: retry, version: "1.0.0", changes: fixtureChanges });
   assert.equal(readFileSync(join(first, "latest.json"), "utf8"), readFileSync(join(retry, "latest.json"), "utf8"));
   assert.equal(readFileSync(join(first, "SHA256SUMS.txt"), "utf8"), readFileSync(join(retry, "SHA256SUMS.txt"), "utf8"));
 });

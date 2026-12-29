@@ -14,6 +14,19 @@ describe("Tauri update lifecycle",()=>{
   it("flushes before installation and preserves download when saving fails",async()=>{const {service,handle}=fixture();await service.initialize();await service.check();await service.download();const flush=vi.fn(async()=>{throw new Error("disk full");});await service.install(flush);expect(handle.install).not.toHaveBeenCalled();expect(service.state.phase).toBe("downloaded");expect(service.state.error).toBe("disk full");const sequence:string[]=[];handle.install=vi.fn(async()=>{sequence.push("install");});await service.install(async()=>{sequence.push("save");});expect(sequence).toEqual(["save","install"]);});
   it("closes an update resource returned after dialog disposal",async()=>{const {service,handle,transport}=fixture();let resolve!:(value:UpdateHandle)=>void;transport.check=()=>new Promise(r=>{resolve=r;});await service.initialize();const pending=service.check();const closed=service.dispose();await Promise.resolve();resolve(handle);await pending;await closed;expect(handle.close).toHaveBeenCalledOnce();});
   it("requires downloading again after an installer consumes its resource and fails",async()=>{const {service,handle}=fixture();await service.initialize();await service.check();await service.download();handle.install=vi.fn(async()=>{throw new Error("installer failed");});await service.install(async()=>{});expect(service.state.phase).toBe("available");expect(service.state.error).toBe("installer failed");await service.download();expect(service.state.phase).toBe("downloaded");expect(handle.download).toHaveBeenCalledTimes(2);});
+  it("keeps what changed only while there is an update to show", async () => {
+    const { service, handle, transport } = fixture(), changes = { "pt-BR": ["Primeira."], "en-US": ["First."] };
+    handle.rawJson = { changes };
+    await service.initialize(); await service.check();
+    expect(service.state).toMatchObject({ phase: "available", version: "1.58.0", notes: "A new build", changes });
+    transport.check = async () => null;
+    await service.check();
+    expect(service.state.phase).toBe("current"); expect(service.state.changes).toEqual({}); expect(service.state.notes).toBeUndefined();
+    transport.check = async () => handle; await service.check();
+    transport.check = async () => { throw new Error("offline"); };
+    await service.check();
+    expect(service.state.phase).toBe("failed"); expect(service.state.changes).toBeUndefined();
+  });
   it("rejects legacy and unrelated channels before issuing a network request", async () => {
     for (const configuration of [
       { channel: "pyqt6", endpoint: TAURI_UPDATE_ENDPOINT },

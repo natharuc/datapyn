@@ -1,6 +1,17 @@
+import type { Locale } from "./i18n";
+
 /** Tauri releases have their own feed; the legacy app owns releases/latest. */
 export const TAURI_UPDATE_CHANNEL = "tauri-stable";
 export const TAURI_UPDATE_ENDPOINT = "https://github.com/natharuc/datapyn/releases/download/tauri-stable/latest.json";
+
+export type UpdateChanges = Partial<Record<Locale, string[]>>;
+
+/** What changed in the version, by interface language. Versions up to 1.4.2 only have the text of the manifest. */
+export function updateChanges(manifest: unknown): UpdateChanges {
+  const changes = (manifest as { changes?: unknown } | undefined)?.changes;
+  const lists = changes && typeof changes === "object" ? Object.entries(changes) : [];
+  return Object.fromEntries(lists.filter(([, items]) => Array.isArray(items) && items.length > 0 && items.every(item => typeof item === "string")));
+}
 
 export function validateTauriUpdateManifest(manifest: unknown, updateVersion: string): void {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new Error("O canal Tauri retornou um manifesto de atualização inválido.");

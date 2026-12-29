@@ -1,6 +1,148 @@
-# CHANGELOG
+# O que mudou no DataPyn
 
-<!-- version list -->
+Cada versão tem a mesma lista em português e em inglês. A publicação leva essa lista para a janela de atualização do aplicativo e para a página da versão no GitHub, e recusa uma versão sem ela. O formato está em [docs/TAURI_RELEASE.md](docs/TAURI_RELEASE.md#o-que-mudou-em-cada-versão).
+
+## 1.4.2 (2026-12-29)
+
+### Português
+
+- Quando a conexão pede login no navegador e ninguém entra, o agente de IA desiste depois de 2 minutos e avisa que nada rodou. Antes ele podia ficar parado por até 12 minutos.
+- As telas dizem "versão antiga do DataPyn" no lugar de PyQt6.
+- Três avisos da importação de configurações apareciam sempre em inglês. Agora seguem o idioma do app.
+
+### English
+
+- When a connection asks for a sign-in in the browser and nobody signs in, the AI agent gives up after 2 minutes and says that nothing ran. Before, it could stay stuck for up to 12 minutes.
+- The screens say "old version of DataPyn" instead of PyQt6.
+- Three warnings of the settings import were always in English. They now follow the language of the app.
+
+## 1.4.1 (2026-12-28)
+
+### Português
+
+- Os agentes de IA conseguem consultar conexões com login no navegador: SQL Server com Microsoft Entra e Databricks com OAuth. Antes a consulta falhava pedindo o módulo PyQt6.
+- O agente usa o login já feito no app, e um login aberto pelo agente também vale no app.
+
+### English
+
+- AI agents can query connections that sign in through the browser: SQL Server with Microsoft Entra and Databricks with OAuth. Before, the query failed asking for the PyQt6 module.
+- The agent uses the sign-in already made in the app, and a sign-in opened by the agent also works in the app.
+
+## 1.4.0 (2026-12-28)
+
+### Português
+
+- Agentes de IA e o comando `datapyn` podem alterar dados e estruturas. O novo `execute` roda DML, DDL, procedures e scripts inteiros, com as permissões do usuário da conexão.
+- Um resultado para o agente ou para o terminal pode ter até 5 milhões de linhas, e cada comando SQL pode levar 10 minutos, ou mais se você mudar o limite.
+- No Windows, a primeira consulta de um agente em SQL Server, PostgreSQL ou MySQL não fica mais parada.
+- No SQL Server, `PRINT` e o progresso de um `BACKUP` não contam mais como erro.
+- No MySQL, uma procedure escrita sem `DELIMITER` roda inteira.
+
+### English
+
+- AI agents and the `datapyn` command can change data and structures. The new `execute` runs DML, DDL, procedures and whole scripts, with the permissions of the user of the connection.
+- A result for the agent or for the terminal can have up to 5 million rows, and each SQL statement can take 10 minutes, or more if you change the limit.
+- On Windows, the first query of an agent on SQL Server, PostgreSQL or MySQL no longer hangs.
+- On SQL Server, `PRINT` and the progress of a `BACKUP` no longer count as errors.
+- On MySQL, a procedure written without `DELIMITER` runs whole.
+
+## 1.3.2 (2026-12-24)
+
+### Português
+
+- Soltar o mouse depois de mudar a largura de uma coluna não abre mais o menu do cabeçalho nem ordena as linhas.
+- Com o painel estreito, o nome do resultado não fica mais por cima dos botões do Resumo.
+
+### English
+
+- Releasing the mouse after resizing a column no longer opens the header menu or sorts the rows.
+- In a narrow panel, the name of the result no longer covers the buttons of the Summary.
+
+## 1.3.1 (2026-12-23)
+
+### Português
+
+- Uma conexão recusada diz qual servidor e qual porta não atenderam.
+- `Alt+F1` em uma tabela que não existe diz "Objeto não encontrado", com o nome dela.
+- Se o app demora demais para abrir, a tela de abertura mostra até onde o Python chegou. Com a telemetria ligada, essa demora também é informada.
+
+### English
+
+- A refused connection says which server and port did not answer.
+- `Alt+F1` on a table that does not exist says "Object not found", with its name.
+- If the app takes too long to open, the loading window shows how far Python got. With telemetry on, the delay is reported too.
+
+## 1.3.0 (2026-12-23)
+
+### Português
+
+- Agentes de IA consultam os bancos pelo DataPyn, com um servidor MCP para Claude Code, Codex, Cursor, Copilot e outros. Você liga o acesso e escolhe as conexões em Configurações → MCP. Ele começa desligado.
+- O comando `datapyn` consulta as mesmas conexões no terminal.
+- No Windows, o app abre mais rápido, porque o Python não é mais extraído a cada abertura.
+
+### English
+
+- AI agents query databases through DataPyn, with an MCP server for Claude Code, Codex, Cursor, Copilot and others. You turn the access on and choose the connections in Settings → MCP. It starts turned off.
+- The `datapyn` command queries the same connections in the terminal.
+- On Windows, the app opens faster, because Python is no longer unpacked at every start.
+
+## 1.2.0 (2026-12-23)
+
+### Português
+
+- O DataPyn tem visual próprio: as cores do logo, uma barra só com os menus e os botões da janela, e uma tela de abertura que diz o que o app está fazendo.
+- O botão de conexão da barra abre a lista das conexões salvas, e a aba mostra o nome da conexão.
+- Rodar SQL com um parâmetro obrigatório vazio diz qual campo falta.
+- Inserir texto com a lista de sugestões aberta não derruba mais a tela, e um erro isolado não troca o app inteiro pela tela de recuperação.
+- Textos sem tradução, sem acento ou com o sentido errado foram corrigidos, em português e em inglês.
+
+### English
+
+- DataPyn has its own look: the colors of the logo, a single bar with the menus and the window buttons, and a loading window that says what the app is doing.
+- The connection button of the toolbar opens the list of saved connections, and the tab shows the name of the connection.
+- Running SQL with an empty required parameter says which field is missing.
+- Inserting text with the suggestion list open no longer crashes the screen, and an isolated error no longer replaces the whole app with the recovery screen.
+- Texts without a translation, without accents or with the wrong meaning are fixed, in Portuguese and in English.
+
+## 1.1.2 (2026-12-15)
+
+### Português
+
+- Tentar de novo na tela de abertura reinicia o Python que não respondeu.
+- A biblioteca `filelock` foi atualizada por causa de um aviso de segurança.
+
+### English
+
+- Trying again in the loading window restarts a Python that did not answer.
+- The `filelock` library was updated because of a security notice.
+
+## 1.1.1 (2026-12-02)
+
+### Português
+
+- As informações da tabela (`Alt+F1`) mostram tipos, limites, índices, chaves e a definição SQL, sem ler os dados.
+
+### English
+
+- The table information (`Alt+F1`) shows types, limits, indexes, keys and the SQL definition, without reading the data.
+
+## 1.1.0 (2026-11-11)
+
+### Português
+
+- Conexões com Elasticsearch, Azure Cosmos DB e MongoDB, somente leitura.
+- No Linux, o app instalado não fica mais parado na tela de abertura.
+
+### English
+
+- Connections to Elasticsearch, Azure Cosmos DB and MongoDB, read only.
+- On Linux, the installed app no longer hangs on the loading window.
+
+# Versão antiga do DataPyn, em PyQt6
+
+A lista acima começa na 1.1.0. Antes dela, veja os [commits até a 1.0.15](https://github.com/natharuc/datapyn/commits/tauri-v1.0.15).
+
+As versões abaixo, com `v` no número, são do programa antigo. O código dele saiu do repositório depois da `tauri-v1.4.1`.
 
 ## v1.60.2 (2026-09-17)
 

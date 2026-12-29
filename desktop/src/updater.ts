@@ -1,15 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isDesktop, errorText } from "./runtime";
 import type { DownloadEvent, Update } from "@tauri-apps/plugin-updater";
-import { TAURI_UPDATE_CHANNEL, TAURI_UPDATE_ENDPOINT, validateTauriUpdateManifest } from "./updateChannel";
+import { TAURI_UPDATE_CHANNEL, TAURI_UPDATE_ENDPOINT, updateChanges, validateTauriUpdateManifest, type UpdateChanges } from "./updateChannel";
 
 export interface UpdateConfiguration { available: boolean; current_version: string; channel: string; automatic_download?: boolean; endpoint?: string; reason?: string }
 export interface UpdateState {
   phase: "loading" | "idle" | "unavailable" | "checking" | "current" | "available" | "downloading" | "downloaded" | "installing" | "installed" | "failed";
-  configuration?: UpdateConfiguration; version?: string; notes?: string; date?: string; downloaded: number; total?: number; error?: string;
+  configuration?: UpdateConfiguration; version?: string; notes?: string; changes?: UpdateChanges; date?: string; downloaded: number; total?: number; error?: string;
 }
 export interface UpdateHandle {
-  version: string; body?: string; date?: string;
+  version: string; body?: string; date?: string; rawJson?: Record<string, unknown>;
   download(callback: (event: DownloadEvent) => void, options?: { timeout: number }): Promise<void>;
   install(): Promise<void>;
   close(): Promise<void>;
@@ -98,8 +98,8 @@ export class UpdateController {
         const handle = await this.transport.check();
         if (this.disposed || generation !== this.generation) { await handle?.close(); return; }
         this.handle = handle ?? undefined;
-        this.change({ phase: handle ? "available" : "current", version: handle?.version, notes: handle?.body, date: handle?.date });
-      } catch (error) { this.change({ phase: "failed", version: undefined, notes: undefined, date: undefined, error: errorText(error) }); }
+        this.change({ phase: handle ? "available" : "current", version: handle?.version, notes: handle?.body, changes: updateChanges(handle?.rawJson), date: handle?.date });
+      } catch (error) { this.change({ phase: "failed", version: undefined, notes: undefined, changes: undefined, date: undefined, error: errorText(error) }); }
     };
     this.active = work(); await this.active; this.active = undefined;
   }

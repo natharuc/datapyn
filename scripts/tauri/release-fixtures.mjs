@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { combineRelease, RELEASE_PLATFORMS, updateManifest } from "./release.mjs";
 
+export const fixtureChanges = { "pt-BR": ["O comando `datapyn` abre mais rápido."], "en-US": ["The `datapyn` command opens faster."] };
+
 export function temporaryRelease(t) {
   const directory = mkdtempSync(join(tmpdir(), "datapyn-release-test-"));
   t.after(() => {
@@ -33,6 +35,6 @@ export function fixturePlatforms(directory, version = "1.0.0") {
 export function completeRelease(directory, version = "1.0.0") {
   const inputDirectory = fixturePlatforms(directory, version);
   const outputDirectory = join(directory, "complete");
-  combineRelease({ inputDirectory, outputDirectory, version });
+  combineRelease({ inputDirectory, outputDirectory, version, changes: fixtureChanges });
   return { directory: outputDirectory, manifest: JSON.parse(readFileSync(join(outputDirectory, "latest.json"), "utf8")) };
 }

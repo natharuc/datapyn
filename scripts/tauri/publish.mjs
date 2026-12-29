@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { compareVersions, fileSha256, RELEASE_CHANNEL, RELEASE_REPOSITORY, releaseVersion, validateManifest } from "./release.mjs";
+import { compareVersions, fileSha256, RELEASE_CHANNEL, RELEASE_REPOSITORY, releaseNotes, releaseVersion, validateManifest } from "./release.mjs";
 
 export function verifyPublishedFiles(directory) {
   const manifest = validateManifest(JSON.parse(readFileSync(join(directory, "latest.json"), "utf8")), { complete: true });
@@ -83,6 +83,11 @@ export function verifyExistingAssets(release, directory) {
     return asset && asset.size === statSync(path).size && asset.digest === `sha256:${fileSha256(path)}`;
   });
   if (!matches) throw new Error(release.draft ? "The Tauri draft has different or unverifiable assets and cannot be published." : "This Tauri version has already been published with different or unverifiable assets. Published artifacts cannot be replaced.");
+}
+
+/** Text of the GitHub page of a version. */
+export function releasePage(changes) {
+  return `${releaseNotes(changes, "## ")}\n\n## Downloads\n\n- Windows x86_64: instalador NSIS e ZIP portátil.\n- Linux x86_64: DEB, AppImage e tar.gz portátil.\n- macOS Apple Silicon: DMG e aplicação para o atualizador.\n\nConfira SHA256SUMS.txt para verificar os downloads. A versão antiga do DataPyn (tags \`vX.Y.Z\`) tem instalação e atualizações separadas desta.\n`;
 }
 
 export async function publishRelease({ directory, tag, commit, token, repository = RELEASE_REPOSITORY, request = fetch, upload, retryWait = delay }) {
@@ -179,7 +184,7 @@ export async function publishRelease({ directory, tag, commit, token, repository
     verifyExistingAssets(existing, directory);
     if (feedAlreadyCurrent && active && !existingFeed.draft) return { version, tag, channel: RELEASE_CHANNEL, alreadyCurrent: true };
   } else if (feedAlreadyCurrent) throw new Error("The current feed points to a missing or unpublished Tauri version release.");
-  const body = `${manifest.notes}\n\nA versão antiga do DataPyn (tags \`vX.Y.Z\`) tem instalação e atualizações separadas desta.\n\n- Windows x86_64: instalador NSIS e ZIP portátil.\n- Linux x86_64: DEB, AppImage e tar.gz portátil.\n- macOS Apple Silicon: DMG e aplicação para o atualizador.\n\nConfira SHA256SUMS.txt para verificar os downloads.\n`;
+  const body = releasePage(manifest.changes);
   const uploadAssets = upload ?? (async (releaseTag, paths, { clobber = true } = {}) => {
     try { await runUploadProcess("gh", ["release", "upload", releaseTag, ...paths, "--repo", repository, ...(clobber ? ["--clobber"] : [])], { ...process.env, GH_TOKEN: token }); }
     catch (error) { throw new Error(`GitHub artifact upload failed for ${releaseTag}: ${error.message}`, { cause: error }); }

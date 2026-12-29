@@ -137,7 +137,7 @@ Como ligar, conectar cada agente e limitar o que ele pode fazer: [MCP e linha de
 
 ## Instalacao
 
-Instaladores Tauri: [release 1.4.2](https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.2). Os arquivos seguem o nome `DataPyn-Tauri-<versao>-<plataforma>`. O link `releases/latest` abre a versao antiga, em PyQt6.
+Instaladores Tauri: [release 1.4.2](https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.2). Os arquivos seguem o nome `DataPyn-Tauri-<versao>-<plataforma>`. O link `releases/latest` abre a versao antiga, em PyQt6. O que mudou em cada versao: [CHANGELOG.md](CHANGELOG.md).
 
 | Sistema | Artefato | Notas |
 |---------|----------|--------|

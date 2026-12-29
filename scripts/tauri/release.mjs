@@ -104,6 +104,22 @@ export function artifactBaseUrl(version) {
   return `https://github.com/${RELEASE_REPOSITORY}/releases/download/tauri-v${stableVersion(version)}`;
 }
 
+/** What changed in a version, by interface language. CHANGELOG.md also has the versions of the old application, as "vX.Y.Z". */
+export function releaseChanges(version, repositoryRoot = root) {
+  const text = readFileSync(join(repositoryRoot, "CHANGELOG.md"), "utf8").replace(/\r\n/g, "\n") + "\n";
+  const sections = text.split(/^(?=##? )/m).filter(section => section.split(/\s/, 2)[1] === stableVersion(version));
+  const lists = sections.length === 1 && /^## .+\n+### Português\n+((?:- \S.*\n+)+)### English\n+((?:- \S.*\n+)+)$/.exec(sections[0]);
+  const [portuguese, english] = (lists || []).slice(1).map(list => list.trim().split(/\n+/).map(line => line.slice(2)));
+  if (!lists || portuguese.length !== english.length) throw new Error(`CHANGELOG.md must say what changed in ${version}: one "## ${version} (date)" section with the same list under "### Português" and "### English", and each item in a single line that starts with "- ".`);
+  return { "pt-BR": portuguese, "en-US": english };
+}
+
+/** Both languages as text. The versions up to 1.4.2 show it as it is, and GitHub gets it with headings. */
+export function releaseNotes(changes, heading = "") {
+  const list = (title, items) => `${heading}${title}\n${items.map(item => `- ${item}`).join("\n")}`;
+  return `${list("O que mudou", changes["pt-BR"])}\n\n${list("What changed", changes["en-US"])}`;
+}
+
 export function verifyReleaseVersion(tag, repositoryRoot = root) {
   const version = releaseVersion(tag);
   const config = JSON.parse(readFileSync(join(repositoryRoot, "desktop/src-tauri/tauri.conf.json"), "utf8"));
@@ -111,6 +127,7 @@ export function verifyReleaseVersion(tag, repositoryRoot = root) {
   const cargo = readFileSync(join(repositoryRoot, "desktop/src-tauri/Cargo.toml"), "utf8").match(/^version\s*=\s*"([^"]+)"/m)?.[1];
   if ([config.version, packageJson.version, cargo].some(value => value !== version)) throw new Error("Tauri tag, tauri.conf.json, desktop/package.json and Cargo.toml versions must match. The PyQt version is independent.");
   if (config.identifier !== "app.datapyn.tauri") throw new Error("Production Tauri releases must use the isolated app.datapyn.tauri identity.");
+  releaseChanges(version, repositoryRoot);
   return version;
 }
 
@@ -228,7 +245,7 @@ export function stageRelease({ bundleDirectory, nativeDirectory, outputDirectory
   return manifest;
 }
 
-export function combineRelease({ inputDirectory, outputDirectory, version, notes = `DataPyn Tauri ${version}` }) {
+export function combineRelease({ inputDirectory, outputDirectory, version, changes = releaseChanges(version) }) {
   stableVersion(version);
   const files = findFiles(inputDirectory);
   const manifests = files.filter(file => /^manifest-.+\.json$/.test(basename(file))).map(file => validateManifest(JSON.parse(readFileSync(file, "utf8"))));
@@ -242,7 +259,7 @@ export function combineRelease({ inputDirectory, outputDirectory, version, notes
   // same already-built platform artifacts. No clock-based rebuild of metadata.
   const pubDate = manifests.map(manifest => manifest.pub_date).filter(Boolean).sort().at(-1);
   if (!pubDate) throw new Error("Platform manifests require a publication date.");
-  const manifest = validateManifest({ channel: RELEASE_CHANNEL, version, notes, pub_date: pubDate, platforms }, { complete: true });
+  const manifest = validateManifest({ channel: RELEASE_CHANNEL, version, notes: releaseNotes(changes), changes, pub_date: pubDate, platforms }, { complete: true });
   mkdirSync(outputDirectory, { recursive: true });
   if (readdirSync(outputDirectory).length !== 0) throw new Error("Use an empty final release directory.");
   const assets = files.filter(file => !basename(file).startsWith("manifest-"));
@@ -281,8 +298,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const [bundleDirectory, platform, version, outputDirectory, nativeDirectory] = args;
       stageRelease({ bundleDirectory, platform, version, outputDirectory, nativeDirectory });
     } else if (command === "combine") {
-      const [inputDirectory, outputDirectory, version, notesPath] = args;
-      combineRelease({ inputDirectory, outputDirectory, version, ...(notesPath ? { notes: readFileSync(notesPath, "utf8") } : {}) });
+      const [inputDirectory, outputDirectory, version] = args;
+      combineRelease({ inputDirectory, outputDirectory, version });
     } else throw new Error("Use verify-version, manifest, stage or combine.");
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

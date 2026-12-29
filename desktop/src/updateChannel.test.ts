@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TAURI_UPDATE_CHANNEL, validateTauriUpdateManifest } from "./updateChannel";
+import { TAURI_UPDATE_CHANNEL, updateChanges, validateTauriUpdateManifest } from "./updateChannel";
 
 const version = "1.58.0";
 const url = `https://github.com/natharuc/datapyn/releases/download/tauri-v${version}/DataPyn.Tauri_1.58.0_x64-setup.exe`;
@@ -32,6 +32,13 @@ describe("isolated Tauri update manifests", () => {
     url.replace("/download/tauri-v1.58.0/", "/latest/download/"),
   ])("rejects legacy or mutable download routes and unsafe URLs %#", address => {
     expect(() => validateTauriUpdateManifest(manifest({ platforms: { "windows-x86_64": { url: address, signature: "signed" } } }), version)).toThrow();
+  });
+  it("reads what changed by language and leaves the text of older releases alone", () => {
+    const changes = { "pt-BR": ["Primeira."], "en-US": ["First."] };
+    expect(updateChanges(manifest({ changes }))).toEqual(changes);
+    expect(updateChanges(manifest({ changes: { ...changes, "pt-BR": [], "en-US": "First." } }))).toEqual({});
+    expect(updateChanges(manifest({ changes: { "pt-BR": ["Primeira.", 2], "en-US": ["First."] } }))).toEqual({ "en-US": ["First."] });
+    for (const older of [undefined, manifest(), manifest({ changes: "First." }), manifest({ changes: null })]) expect(updateChanges(older)).toEqual({});
   });
   it("rejects missing signatures on every platform even if the current platform is signed", () => {
     expect(() => validateTauriUpdateManifest(manifest({ platforms: {

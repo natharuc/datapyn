@@ -20,10 +20,11 @@ autenticação seguem os requisitos descritos em [TAURI_RUNTIME_DISTRIBUTION.md]
 
 A versão Tauri atual é `1.4.2`. Para uma nova release, altere em conjunto `desktop/package.json`,
 `desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/tauri.conf.json` e os respectivos
-lockfiles. Valide com `node scripts/tauri/release.mjs verify-version tauri-vX.Y.Z`.
-O workflow recusa tags de outro canal, pré-releases, versões divergentes e a
-identidade antiga de preview. Conventional Commits não incrementam a versão
-Tauri automaticamente.
+lockfiles, e escreva [o que mudou](#o-que-mudou-em-cada-versão). Valide com
+`node scripts/tauri/release.mjs verify-version tauri-vX.Y.Z`.
+O workflow recusa tags de outro canal, pré-releases, versões divergentes, versões
+sem esse texto e a identidade antiga de preview. Conventional Commits não
+incrementam a versão Tauri automaticamente.
 
 O feed fixo é
 `https://github.com/natharuc/datapyn/releases/download/tauri-stable/latest.json`.
@@ -38,6 +39,33 @@ usado pelo instalador/atualizador PyQt6. O tag `tauri-stable` e seu único asset
 tag de versão não são substituídos. A imutabilidade automática de releases do
 GitHub deve permitir a atualização desse feed; o publicador recusa um feed
 que já tenha sido marcado como imutável.
+
+## O que mudou em cada versão
+
+Cada versão tem uma seção no [CHANGELOG.md](../CHANGELOG.md), com a mais nova no topo:
+
+```markdown
+## X.Y.Z (AAAA-MM-DD)
+
+### Português
+
+- O que muda para quem usa o app, uma linha por item.
+
+### English
+
+- The same list, in the same order.
+```
+
+O número vem sem `v`: as seções com `v` são da versão antiga, em PyQt6. As duas
+listas têm a mesma quantidade de itens. Crases são a única formatação que o app
+mostra; o resto aparece como texto. `verify-version` e o primeiro job do workflow
+recusam uma versão sem essa seção, antes de compilar.
+
+A publicação grava as listas no campo `changes` do `latest.json`, e a janela de
+atualização mostra a do idioma da interface. O campo `notes` leva as duas em texto
+corrido, porque os aplicativos até a 1.4.2 mostram esse campo como está. A página
+da versão no GitHub recebe as duas com títulos. Corrigir o texto depois de publicar
+exige editar a página no GitHub; o `latest.json` publicado não muda.
 
 ## Configuração do GitHub
 
@@ -79,8 +107,8 @@ e assinar os instaladores. Uma falha na auditoria impede a publicação. A únic
 exceção é o alerta CVE-2026-137940 (`ImageMath` do Pillow), sem versão corrigida e
 sem uso no aplicativo: retire `--ignore-vuln` dos dois workflows quando o Pillow
 do lock mudar. O teste do pipeline cobra essa retirada.
-Para a próxima release, primeiro atualize os manifests e lockfiles no commit
-que será integrado em `main`.
+Para a próxima release, primeiro atualize os manifests, os lockfiles e o
+`CHANGELOG.md` no commit que será integrado em `main`.
 
 Um push na branch `codex/tauri-migration` faz um **dry run** com assinatura e
 build nas três plataformas, conservando os arquivos como artifacts. Ele não

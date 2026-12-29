@@ -1,16 +1,23 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { setLocale } from "../src/i18n";
 import { UpdateDialog } from "../src/UpdateDialog";
 import { UpdateController, type UpdateHandle, type UpdateTransport } from "../src/updater";
 import { TAURI_UPDATE_CHANNEL, TAURI_UPDATE_ENDPOINT } from "../src/updateChannel";
 import "../src/styles.css";
 import "../src/updater.css";
 
+const query = new URLSearchParams(location.search);
+setLocale(query.get("locale") === "en-US" ? "en-US" : "pt-BR");
+const numbered = (text: string) => Array.from({ length: 12 }, (_, index) => `${text} ${index + 1}`);
+const changes = { "pt-BR": ["Correções no `execute`.", ...numbered("Melhoria")], "en-US": ["Fixes in `execute`.", ...numbered("Improvement")] };
 let finish: (() => void) | undefined, reject: ((reason: Error) => void) | undefined;
 let busy = true;
 const calls: string[] = [];
 const handle: UpdateHandle = {
-  version: "1.58.0", body: "Correções de estabilidade.\nDownload exclusivo do canal Tauri.", date: "2026-10-05T12:00:00Z",
+  version: "1.58.0", body: "O que mudou\n- Correções no `execute`.\n\nWhat changed\n- Fixes in `execute`.", date: "2026-10-05T12:00:00Z",
+  // Versions up to 1.4.2 were published only with the text.
+  rawJson: query.has("text-only") ? {} : { changes },
   async download(callback) {
     calls.push("download"); callback({ event: "Started", data: { contentLength: 10 * 1048576 } });
     callback({ event: "Progress", data: { chunkLength: 5 * 1048576 } });
