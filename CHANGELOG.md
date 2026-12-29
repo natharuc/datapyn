@@ -2,6 +2,18 @@
 
 Cada versão tem a mesma lista em português e em inglês. A publicação leva essa lista para a janela de atualização do aplicativo e para a página da versão no GitHub, e recusa uma versão sem ela. O formato está em [docs/TAURI_RELEASE.md](docs/TAURI_RELEASE.md#o-que-mudou-em-cada-versão).
 
+## 1.4.3 (2026-12-29)
+
+### Português
+
+- A janela de atualização agora mostra o que mudou, no idioma do app. A mesma lista fica na página da versão no GitHub.
+- O LEIA-ME dos pacotes portáteis não cita mais o PyQt6.
+
+### English
+
+- The update window now shows what changed, in the language of the app. The same list is on the page of the version on GitHub.
+- The readme of the portable packages no longer mentions PyQt6.
+
 ## 1.4.2 (2026-12-29)
 
 ### Português
