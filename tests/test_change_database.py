@@ -55,10 +55,10 @@ class TestUseSyntax:
             "databricks_schema": "default",
         }
 
-        assert connector._build_use_command("mag_bronze.esim") == (
-            "USE CATALOG `mag_bronze`; USE SCHEMA `esim`"
+        assert connector._build_use_command("loja_bronze.vendas") == (
+            "USE CATALOG `loja_bronze`; USE SCHEMA `vendas`"
         )
-        assert connector._build_use_command("CATALOG:mag_bronze") == "USE CATALOG `mag_bronze`"
-        assert connector._build_use_command("SCHEMA:esim") == "USE SCHEMA `esim`"
+        assert connector._build_use_command("CATALOG:loja_bronze") == "USE CATALOG `loja_bronze`"
+        assert connector._build_use_command("SCHEMA:vendas") == "USE SCHEMA `vendas`"
         # Bare name is a catalog switch, not a schema heuristic.
-        assert connector._build_use_command("mag_bronze") == "USE CATALOG `mag_bronze`"
+        assert connector._build_use_command("loja_bronze") == "USE CATALOG `loja_bronze`"
