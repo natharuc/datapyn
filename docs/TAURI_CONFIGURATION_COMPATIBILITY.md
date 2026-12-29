@@ -30,7 +30,7 @@ Em **Gerenciar conexões**, importar aceita os formatos legados plano e agrupado
 - Senhas não são exportadas nem importadas do JSON público, seguindo o diálogo original. Credenciais existentes ficam no cofre; importação não solicita nem grava passwords recebidos no JSON.
 - CRUD de grupos exige nomes globalmente únicos, pois o formato PyQt6 identifica grupos pelo nome. Catálogos de previews anteriores com homônimos sob pais distintos precisam de renomeação para esse formato. Exportar com `format: "tauri"` mantém o backup interno desses catálogos; não é o arquivo para importar no PyQt6.
 
-A compatibilidade é verificada com as funções reais `export_connections`, `validate_import_json`, `apply_import`, o loader `ConnectionManager` e fixtures sintéticas. Os testes não acessam credenciais ou configurações pessoais.
+A compatibilidade é verificada com arquivos fictícios no formato que o PyQt6 gravava; os INI foram conferidos com o próprio Qt antes de o código antigo sair do repositório. Os testes não acessam credenciais ou configurações pessoais.
 
 No build Windows final, o perfil de aceite reabriu automaticamente e executou seus blocos Python. O diálogo CSV exibiu os valores importados: vírgula no separador e no decimal, Windows 1252, cabeçalhos desabilitados e abertura de pasta desabilitada.
 
@@ -50,7 +50,13 @@ Sessões, bancos de recuperação, caches, resultados, credenciais, registros de
 
 ## Preferências globais do PyQt6
 
-No Windows, copiar a pasta de workspace não copia os valores globais de `QSettings`: eles ficam no Registro do Windows. Para transferi-los, o helper usa o codec real do Qt, preservando `QByteArray`, listas, tipos e chaves desconhecidas. Ele é executado explicitamente no ambiente Python da versão PyQt6 e não faz parte do runtime Tauri.
+No Windows, copiar a pasta de workspace não copia os valores globais de `QSettings`: eles ficam no Registro do Windows. Para transferi-los, o helper usa o codec real do Qt, preservando `QByteArray`, listas, tipos e chaves desconhecidas. Ele precisa do PyQt6 e saiu do repositório junto com o código antigo; a última cópia está no tag [`tauri-v1.4.1`](https://github.com/natharuc/datapyn/tree/tauri-v1.4.1). Baixe esse tag em outra pasta e prepare o ambiente dele:
+
+```powershell
+git clone --branch tauri-v1.4.1 --depth 1 https://github.com/natharuc/datapyn C:\temp\datapyn-pyqt
+cd C:\temp\datapyn-pyqt
+uv sync --dev --frozen
+```
 
 Para acrescentar as preferências globais a uma cópia da pasta legada, escolha uma pasta que ainda não contenha os arquivos globais:
 

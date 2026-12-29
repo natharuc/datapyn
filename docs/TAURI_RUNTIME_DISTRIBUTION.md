@@ -8,8 +8,7 @@ A importação explícita de configurações do PyQt6 continua disponível.
 
 ## Plataformas e arquitetura
 
-A referência de compatibilidade é a distribuição publicada por
-`.github/workflows/release.yml` do PyQt6:
+A referência de compatibilidade é a distribuição da versão antiga, em PyQt6:
 
 | Plataforma | Arquitetura publicada pelo PyQt6 | Formatos publicados pelo PyQt6 |
 | --- | --- | --- |
@@ -44,7 +43,7 @@ instalador, e o ZIP usa as mesmas pastas.
 ## Bancos e autenticação
 
 Os bancos relacionais reutilizam `source/src/database/database_connector.py`,
-o conector de produção preservado do PyQt6. Os bancos documentais usam
+o mesmo conector que a versão PyQt6 usava. Os bancos documentais usam
 adaptadores próprios no runtime Tauri, com capacidades explícitas e SDKs/HTTP;
 eles não simulam uma Engine SQLAlchemy.
 

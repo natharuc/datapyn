@@ -34,20 +34,20 @@ DataPyn-specific scopes:
 
 | Scope | Area |
 |-------|------|
-| `ui` | GUI, PyQt6 components |
-| `editor` | Block editor, QScintilla, syntax highlighting |
+| `ui` | React components and styles |
+| `editor` | Blocks, Monaco, completion |
 | `database` | Connectors, SQLAlchemy, drivers (pymssql, psycopg2, etc.) |
 | `executor` | SQL and Python execution, mixed syntax |
-| `services` | Services layer (auto_update, file_import, etc.) |
-| `workers` | Background workers, QThread |
-| `panels` | Panel manager, results grid, output |
+| `runtime` | Python supervisor and session kernels |
+| `services` | Shared engine in `source/src/services` |
+| `panels` | Panels, results grid, output |
 | `shortcuts` | Keyboard shortcuts |
 | `settings` | Configuration, settings dialogs |
 | `workspace` | Workspace management |
-| `theme` | Themes, Material Design, dark/light |
+| `theme` | Themes, dark/light |
 | `i18n` | Internationalization, translations |
 | `deps` | Dependencies (pyproject.toml, uv.lock) |
-| `installer` | Installation scripts, MSI, PyInstaller |
+| `installer` | Tauri packages, PyInstaller runtime |
 | `tests` | Test infrastructure |
 
 ---
@@ -98,10 +98,10 @@ Each commit should represent a single logical change. Do not bundle unrelated ch
 If the subject line is not enough, add a body separated by a blank line. Explain **what** and **why**, not **how**.
 
 ```
-fix(workers): prevent QThread crash in jedi completer
+fix(runtime): keep the kernel alive after a canceled query
 
-The autocomplete was being called after QThread was destroyed,
-causing crash when opening Python blocks rapidly.
+The driver raised after the cancel was confirmed, and the error
+closed the session.
 ```
 
 ### Breaking Changes
@@ -125,39 +125,28 @@ Commits, comments, and documentation must be emoji-free.
 
 ### 2. Always run tests
 
-Before committing, run:
+Before committing, run the tests of what you changed:
 
 ```bash
-uv run pytest
+uv run pytest -q
+uv run pytest -c runtime_tests/pytest.ini runtime_tests -q
+npm --prefix desktop test
 ```
 
 If your commit breaks tests, fix them before pushing.
 
-### 3. PyQt6 and QThread
-
-Thread-related commits should be well-documented:
-
-```
-fix(workers): fix race condition in background worker
-
-- Add lock for shared state access
-- Check isRunning() before calling quit()
-- Use deleteLater() for safe cleanup
-```
-
-### 4. Dependencies
+### 3. Dependencies
 
 When adding/updating dependencies, specify the version:
 
 ```
-chore(deps): update PyQt6 to 6.7.0
+chore(deps): update Polars to 1.41.0
 
 New features used:
-- Improved QWebEngineView
-- Memory leak fix in QScintilla
+- Streaming Parquet scan
 ```
 
-### 5. Data migration
+### 4. Data migration
 
 If the commit affects saved workspaces or configurations:
 
@@ -180,8 +169,8 @@ feat(shortcuts): allow Ctrl+Enter customization
 
 fix(executor): resolve memory leak in long-running queries
 fix(ui): fix splitter resize in dock panel
-fix(workers): prevent crash when canceling running query
-fix(theme): adjust dark mode contrast in QScintilla
+fix(runtime): prevent crash when canceling running query
+fix(theme): adjust dark mode contrast in Monaco
 
 refactor(services): extract import logic to FileImportService
 refactor(database): unify connector interfaces
@@ -196,32 +185,22 @@ docs(readme): update installation instructions with uv
 docs: add contribution guide
 
 chore(deps): update pandas to 2.2.0
-chore(installer): optimize MSI size
+chore(installer): reduce the size of the setup
 ci(actions): add uv cache in build pipeline
 ```
 
 ---
 
-## Semantic Release
+## Versions
 
-This project uses semantic-release for automatic versioning. Commits determine the release type:
-
-| Commit Type | Release |
-|-------------|---------|
-| `fix` | Patch (1.0.X) |
-| `feat` | Minor (1.X.0) |
-| `feat!` or `BREAKING CHANGE` | Major (X.0.0) |
-
-Commits that don't trigger a release: `docs`, `style`, `test`, `chore`, `ci`, `refactor`
-
-**CI/CD (main branch):** after tests pass, **Continuous Delivery - PSR** runs python-semantic-release with `scripts/datapyn_commit_parser.py`. Types above control semver; merge titles and imperative subjects get heuristics. If still `no_release`, the workflow applies a **fallback patch** and builds the MSI. Pure `docs`/`chore`-only merges may skip MSI unless you run PSR manually with `force`.
+Commits do not change the version of the app. A new version is an explicit change of the manifests, described in "Releases" of `AGENTS.md`.
 
 ---
 
 ## Pre-Commit Checklist
 
 - [ ] Code compiles without errors
-- [ ] All tests pass (`uv run pytest`)
+- [ ] All tests pass
 - [ ] Commit follows the conventional commits format
 - [ ] Scope is correct for the changed area
 - [ ] No emojis in commit or code

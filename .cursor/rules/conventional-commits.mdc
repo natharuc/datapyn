@@ -13,26 +13,20 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) in **English** 
 <type>(<scope>): <subject>
 ```
 
-## Types and semver (python-semantic-release on `main`)
+## Types
 
-| Type | Release |
-|------|---------|
-| `feat` | Minor |
-| `fix`, `perf`, `refactor`, `revert`, `build` | Patch |
-| `chore`, `ci`, `docs`, `style`, `test` | No bump (CI may still apply fallback patch if nothing else released) |
+`feat` for features, `fix` for corrections, and `perf`, `refactor`, `revert`, `build`, `chore`, `ci`, `docs`, `style` or `test` for the rest.
 
-Breaking: `feat!` or footer `BREAKING CHANGE:` → major.
+Breaking: `feat!` or footer `BREAKING CHANGE:`.
 
-## Parser fallback
-
-`scripts/datapyn_commit_parser.py` also maps imperative subjects without a prefix (e.g. `Add …` → minor, `Improve …` / `Delete …` → patch) and parses GitHub merge commit bodies. Prefer explicit `feat:` / `fix:` anyway.
+Commits do not change the version of the app. See "Releases" in `AGENTS.md`.
 
 ## Agent obligations
 
 1. Propose and use `type(scope): subject` for every commit and PR title.
 2. User-facing work → `feat` or `fix`, not bare `Improve …` or `chore`.
-3. Do not use free-form merge titles when a release is expected.
+3. Do not use free-form merge titles.
 
-Examples: `feat(copilot): add image attachments`, `fix(results): format epoch datetimes`, `ci(release): improve PSR fallback`
+Examples: `feat(pynia): add image attachments`, `fix(results): format epoch datetimes`, `ci(release): cache the runtime build`
 
 Full guide: `.github/git-commit-instructions.md`

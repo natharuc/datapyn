@@ -2,9 +2,9 @@
 
 `main` contém o aplicativo Tauri e seu fluxo de publicação oficial. O workflow
 `.github/workflows/tauri-release.yml` compila nativamente as três plataformas
-abaixo. A versão de `pyproject.toml`, os tags `vX.Y.Z` e o instalador PyQt6
-permanecem históricos e independentes. Releases Tauri não são promovidas para
-`releases/latest`.
+abaixo. Os tags `vX.Y.Z` são da versão antiga, em PyQt6, cujo código saiu do
+repositório depois da `tauri-v1.4.1`; nada publica novas releases dela. Releases
+Tauri não são promovidas para `releases/latest`.
 
 | Plataforma | Distribuição histórica PyQt6 | Distribuição Tauri |
 | --- | --- | --- |
@@ -18,8 +18,7 @@ autenticação seguem os requisitos descritos em [TAURI_RUNTIME_DISTRIBUTION.md]
 
 ## Canal e versões
 
-A versão Tauri atual é `1.4.1`, independentemente da versão PyQt6. Para uma nova
-release, altere em conjunto `desktop/package.json`,
+A versão Tauri atual é `1.4.1`. Para uma nova release, altere em conjunto `desktop/package.json`,
 `desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/tauri.conf.json` e os respectivos
 lockfiles. Valide com `node scripts/tauri/release.mjs verify-version tauri-vX.Y.Z`.
 O workflow recusa tags de outro canal, pré-releases, versões divergentes e a
@@ -106,10 +105,7 @@ git push origin tauri-v1.4.1
 Um push de tag Tauri ou execução manual com `publish: true` habilita publicação.
 Se o push de tag encontrar uma release já pública, ignora build e publicação;
 um tag sem release ou com rascunho mantém o fluxo de build.
-O commit precisa pertencer à branch de migração ou a `main`. O pipeline PSR
-PyQt6 não publica automaticamente em `main`: sua manutenção exige uma referência
-histórica explícita, como um tag `vX.Y.Z` ou uma branch contendo somente PyQt6.
-Os guards legados recusam `main`, refs Tauri e árvores com o aplicativo Tauri.
+O commit precisa pertencer à branch de migração ou a `main`.
 
 O build verifica frontend, Python e contratos Rust, empacota o Python com os
 drivers e executa os quatro smokes do sidecar congelado e o do comando `datapyn`,

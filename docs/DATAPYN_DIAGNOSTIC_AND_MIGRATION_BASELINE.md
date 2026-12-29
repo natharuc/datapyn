@@ -1,5 +1,7 @@
 # Diagnóstico do DataPyn e base para a migração desktop
 
+> Registro de outubro de 2026, anterior à migração. O código PyQt6 citado aqui saiu do repositório; a última cópia está no tag [`tauri-v1.4.1`](https://github.com/natharuc/datapyn/tree/tauri-v1.4.1).
+
 O DataPyn tem um produto consistente: SQL, Python, resultados e assistência de IA se combinam em um fluxo útil, com detalhes de produtividade que precisam continuar na migração. A arquitetura atual, porém, mistura execução do usuário, bibliotecas globais, conexões e interface Qt no mesmo processo. A recomendação preliminar é manter o aplicativo desktop e o backend Python, migrar a interface para React com TypeScript e separar a execução em processos supervisionados. A escolha final do host e da grade depende de uma prova prática de performance e paridade.
 
 Análise realizada em 3 de outubro de 2026 sobre `C:\nac\datapyn`, branch `feat/postgresql-schema-ux`, commit `479b2e82cbe67fd3c007094792e450b0ccdbdab5`, versão `1.57.0` em `pyproject.toml`. O usuário confirmou que deseja manter um aplicativo instalado, com acesso local a arquivos, Python e bancos. Este documento registra diagnóstico e uma direção inicial; o plano completo de implementação ainda será desenvolvido.

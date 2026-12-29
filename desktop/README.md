@@ -57,6 +57,6 @@ O runtime deve ser construído no mesmo sistema e arquitetura do destino. `--tar
 
 O workflow de distribuição testa os instaladores Windows, Linux e macOS em runners descartáveis, incluindo o runtime congelado e as assinaturas do updater. Consulte [a publicação de versões](../docs/TAURI_RELEASE.md) e [a matriz de funcionalidades e validações](../docs/TAURI_FEATURE_PARITY.md).
 
-## Dados e versão PyQt6
+## Dados
 
-O Tauri mantém configurações, credenciais, workspaces e resultados em armazenamento próprio. Importação de um arquivo escolhido e migração de formatos são ações explícitas. Para executar a interface PyQt6 preservada, use `uv run python source/main.py` na raiz. Os instaladores e canais de atualização são independentes.
+O Tauri mantém configurações, credenciais, workspaces e resultados em armazenamento próprio. Importação de um arquivo escolhido e migração de formatos são ações explícitas. A versão antiga, em PyQt6, saiu do repositório; a última cópia do código dela está no tag [`tauri-v1.4.1`](https://github.com/natharuc/datapyn/tree/tauri-v1.4.1).

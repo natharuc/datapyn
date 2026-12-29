@@ -38,7 +38,7 @@ O DataPyn e uma IDE focada em **consultas, pipelines e analise** contra bancos r
 
 Fluxo tipico: executar SQL, materializar o resultado como DataFrame nomeado e continuar em Python no bloco seguinte — sem sair do editor.
 
-`main` contem o aplicativo **Tauri**, com frontend React/TypeScript, host Rust e kernels Python por sessao. A distribuicao PyQt6 permanece historica, com versao e canal de atualizacao independentes.
+O aplicativo usa **Tauri**, com frontend React/TypeScript, host Rust e kernels Python por sessao. A versao antiga, em PyQt6, saiu do repositorio; a ultima copia do codigo dela esta no tag [`tauri-v1.4.1`](https://github.com/natharuc/datapyn/tree/tauri-v1.4.1).
 
 ---
 
@@ -137,7 +137,7 @@ Como ligar, conectar cada agente e limitar o que ele pode fazer: [MCP e linha de
 
 ## Instalacao
 
-Instaladores Tauri: [release 1.4.1](https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.1). Os arquivos seguem o nome `DataPyn-Tauri-<versao>-<plataforma>`. O link `releases/latest` permanece reservado ao PyQt6 historico.
+Instaladores Tauri: [release 1.4.1](https://github.com/natharuc/datapyn/releases/tag/tauri-v1.4.1). Os arquivos seguem o nome `DataPyn-Tauri-<versao>-<plataforma>`. O link `releases/latest` abre a versao antiga, em PyQt6.
 
 | Sistema | Artefato | Notas |
 |---------|----------|--------|
@@ -151,59 +151,7 @@ Para bancos acessiveis por uma VPS ou bastion, configure o [tunel SSH interno](d
 
 SQL Server oferece [autenticacao integrada Windows e credenciais de rede NTLM/Kerberos](docs/SQL_SERVER_AUTHENTICATION.md), de acordo com o sistema operacional.
 
-### Distribuicao historica (PyQt6)
-
-Os pacotes abaixo pertencem ao canal PyQt6 historico e usam os tags `vX.Y.Z`.
-Seus nomes e requisitos AppImage sao independentes dos pacotes Tauri acima.
-
-| Sistema | Rótulo do artefato | Nome e instalação |
-|---------|---------------------|-------------------|
-| Linux x86_64/amd64 — Debian/Ubuntu | `Ubuntu/Debian (.deb)` | Ubuntu/Debian 22.04+ — `datapyn_VERSION_amd64.deb` — `sudo apt install ./datapyn_VERSION_amd64.deb` |
-| Linux x86_64 — Fedora/RHEL/openSUSE | `Fedora/RHEL/openSUSE (.rpm)` | `datapyn-VERSION-1.x86_64.rpm` — `sudo dnf install ./datapyn-VERSION-1.x86_64.rpm` ou `sudo zypper install ./datapyn-VERSION-1.x86_64.rpm` |
-| Linux x86_64 — Arch/Manjaro | `Arch/Manjaro (.pkg.tar.zst)` | `datapyn-VERSION-1-x86_64.pkg.tar.zst` — `sudo pacman -U ./datapyn-VERSION-1-x86_64.pkg.tar.zst` |
-| Linux x86_64 — portátil | `Universal Linux (AppImage, FUSE3)` | `DataPyn-VERSION-x86_64.AppImage` |
-| Linux x86_64 — fallback | `Other Linux (.tar.gz)` | `DataPyn-VERSION-linux-x86_64.tar.gz` |
-
-Nos nomes versionados, `VERSION` é substituído pela versão da release (por exemplo, `1.57.0`). A
-primeira arquitetura Linux publicada é **x86_64** (chamada **amd64** no nome do pacote Debian);
-“Universal Linux” descreve o formato AppImage, não suporte a outras arquiteturas ou a qualquer
-host Linux.
-
-Para o AppImage, o caminho normal usa **FUSE3** e `fusermount3`. Depois do download, torne o
-arquivo executável e inicie-o:
-
-```bash
-chmod +x DataPyn-VERSION-x86_64.AppImage
-./DataPyn-VERSION-x86_64.AppImage
-```
-
-Se a montagem normal não estiver disponível, use o modo extract-and-run ou escolha um pacote
-nativo/tarball:
-
-```bash
-./DataPyn-VERSION-x86_64.AppImage --appimage-extract-and-run
-```
-
-O AppImage não requer um pacote de FUSE legado. O tarball é um fallback manual:
-
-```bash
-tar -xzf DataPyn-VERSION-linux-x86_64.tar.gz
-./DataPyn/DataPyn
-```
-
-Em uma referencia historica PyQt6, `scripts/linux/install.sh` instala dependencias
-de sistema (Qt, ODBC, libpq, etc.) quando necessario. Empacotar os artefatos Linux
-apos PyInstaller: `bash scripts/linux/package.sh <version>` (requer `fpm`). O
-comando gera `.deb`, `.rpm`, `.pkg.tar.zst`, AppImage e tar.gz para x86_64, alem do
-manifesto `DataPyn-linux-artifacts.json` e `SHA256SUMS`. Dry-run no CI: Actions →
-**Build Linux Installers (dry run)**, selecionando uma referencia historica explicita.
-
-No macOS Apple Silicon, o pacote historico e `DataPyn-VERSION-macos-arm64.dmg`;
-`VERSION` corresponde a release PyQt6. Esse arquivo permanece separado do DMG Tauri.
-
 ### Desenvolvimento
-
-**Desenvolvedores** — fluxo Tauri em `main`:
 
 Prerequisitos: Node.js **22**, Rust **1.90+**, Python **3.12+**, [uv](https://docs.astral.sh/uv/) e dependencias nativas da plataforma descritas em [AGENTS.md](AGENTS.md).
 
@@ -214,8 +162,6 @@ uv sync --dev --frozen
 npm --prefix desktop ci
 npm --prefix desktop run desktop:dev
 ```
-
-O PyQt6 retido em `source/main.py`, `scripts/install.bat`, `scripts/run.bat` e `scripts/linux/` destina-se a manutencao historica em uma referencia explicita. Esses scripts nao sao o fluxo de desenvolvimento ou publicacao de `main`.
 
 ---
 
@@ -250,19 +196,14 @@ datapyn/
 │   ├── src/                 # React, Monaco, resultados e estado da UI
 │   └── src-tauri/           # Host Rust, integracoes nativas e updater
 ├── source/
-│   ├── datapyn_runtime/     # Supervisor e kernels Python sem Qt
-│   ├── main.py             # Entry point PyQt historico
-│   └── src/
-│       ├── core/            # Sessoes, executor, resultados
+│   ├── datapyn_runtime/     # Supervisor e kernels Python
+│   └── src/                 # Motor compartilhado pelos kernels
 │       ├── database/        # Conectores SQLAlchemy
-│       ├── editors/           # Blocos, Monaco, autocomplete
-│       ├── services/
-│       │   ├── pynia/         # Agente, provedores, ferramentas
-│       │   └── copilot/     # SDK / LSP Copilot
-│       ├── ui/                # Janela principal e componentes
-│       └── design_system/     # Tokens e temas
-├── runtime_tests/           # Contratos do runtime Tauri
-├── tests/                   # Suite historica PyQt (pytest-qt)
+│       ├── services/        # Autocomplete, formatacao, graficos e Pynia
+│       ├── utils/           # Parametros SQL
+│       └── language/        # Textos em PT-BR e EN
+├── runtime_tests/           # Testes do runtime
+├── tests/                   # Testes do motor compartilhado
 ├── scripts/tauri/           # Desenvolvimento, build e distribuicao Tauri
 ├── docs/                    # Notas tecnicas internas
 ├── pyproject.toml
@@ -290,14 +231,13 @@ datapyn/
 npm --prefix desktop test
 npm --prefix desktop run build
 uv run pytest -c runtime_tests/pytest.ini runtime_tests -q
+uv run pytest -q
 node scripts/tauri/release.mjs verify-version tauri-v1.4.1
 
 # Contratos Rust (a partir de desktop/src-tauri)
 cargo fmt --check
 cargo test --locked
 ```
-
-A suite historica `uv run pytest tests/` permanece separada; os testes Qt usam `QT_QPA_PLATFORM=offscreen` no CI.
 
 ---
 
@@ -309,8 +249,6 @@ npm --prefix desktop run desktop:build -- --no-bundle
 ```
 
 Instaladores assinados e requisitos por plataforma: [distribuicao](docs/TAURI_DISTRIBUTION.md) e [release](docs/TAURI_RELEASE.md). Um push em `main` publica a versao dos manifests quando o tag `tauri-vX.Y.Z` ainda nao existe, apos validar as tres plataformas. A branch de migracao continua como dry run; tags Tauri e despacho manual tambem sao suportados. A versao Tauri e atualizada explicitamente, sem bump automatico por tipo de commit.
-
-Os scripts `scripts/build.bat` e `scripts/datapyn.spec` permanecem para builds historicos PyQt6.
 
 ---
 

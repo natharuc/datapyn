@@ -172,7 +172,6 @@ desktop execution boundary for trusted local code, not a sandbox for untrusted
 code.
 
 Independent tests: `python -m pytest -c runtime_tests/pytest.ini runtime_tests -q`.
-They launch the actual NDJSON process with pipes and do not load the legacy Qt
-`tests/conftest.py`.
+They launch the actual NDJSON process with pipes.
 
 Private session drafts use per-profile SQLite, separate document payload/header/metadata rows, guarded WAL or DELETE journals, and durable synchronous settings. The original workspace_state.json migrates once and remains preserved. Public .dpw/script/notebook formats remain unchanged; restore never executes saved code. See [private session persistence](../../docs/TAURI_SESSION_PERSISTENCE.md) for patch DTOs, recovery rules and measured source smoke.

@@ -1,120 +1,21 @@
-# Importação Automática de Arquivos
+# Importar arquivos de dados
 
-## Descrição
+Arraste o arquivo para a janela do DataPyn, use **Abrir arquivo** (`Ctrl+O`) ou o botão **Importar dados**, na área de resultados. Vários arquivos podem ser arrastados de uma vez.
 
-O DataPyn agora suporta importação automática de arquivos de dados através de arrastar e soltar (drag-and-drop). Quando você arrasta arquivos CSV, JSON ou Excel (XLSX/XLS) para a área de blocos, o sistema gera automaticamente o código Python necessário para importar esses dados usando pandas.
+| Arquivo | O que acontece |
+| --- | --- |
+| `.csv`, `.tsv`, `.json`, `.parquet`, `.xlsx`, `.xls` | Os dados entram na aba atual como DataFrame, aparecem em **Resultados** e um bloco Python com o código da importação é adicionado ao fim |
+| `.sql`, `.py`, `.ipynb`, `.dpw` | Abrem em uma aba nova |
 
-## Formatos Suportados
+A variável recebe o nome do arquivo, em minúsculas e sem espaços nem símbolos: `Vendas 2024.csv` vira `vendas_2024`. Um nome que começa com número ganha o prefixo `df_`. Quando a aba já tem uma variável com esse nome, nada é substituído; use **Importar dados** para escolher outro nome ou permitir a substituição.
 
-- **CSV** (`.csv`) - Arquivos de valores separados por vírgula
-- **JSON** (`.json`) - Arquivos JavaScript Object Notation
-- **Excel** (`.xlsx`, `.xls`) - Planilhas do Microsoft Excel
+O separador do CSV é detectado. O botão **Importar dados** também deixa escolher separador, decimal e codificação.
 
-## Como Usar
+O bloco criado para um CSV:
 
-### Método 1: Arrastar e Soltar
-
-1. Abra o DataPyn
-2. Localize o arquivo que deseja importar no seu explorador de arquivos
-3. Arraste o arquivo para a área de blocos de código
-4. Um novo bloco Python será criado automaticamente com o código de importação
-5. Execute o bloco (F5 ou Shift+F5) para carregar os dados
-
-### Método 2: Múltiplos Arquivos
-
-Você pode arrastar múltiplos arquivos simultaneamente:
-1. Selecione vários arquivos no explorador de arquivos
-2. Arraste todos de uma vez para a área de blocos
-3. Um bloco Python será criado para cada arquivo
-
-## Código Gerado
-
-### Para arquivos CSV:
 ```python
-import pandas as pd
-df = pd.read_csv('/caminho/para/arquivo.csv')
+vendas_2024 = pd.read_csv("C:/dados/vendas_2024.csv", sep=";", encoding="utf-8-sig", decimal=".")
+vendas_2024
 ```
 
-### Para arquivos JSON:
-```python
-import pandas as pd
-df = pd.read_json('/caminho/para/arquivo.json')
-```
-
-### Para arquivos Excel:
-```python
-import pandas as pd
-df = pd.read_excel('/caminho/para/arquivo.xlsx')
-```
-
-## Características
-
-- ✅ **Detecção automática de tipo**: O sistema identifica automaticamente a extensão do arquivo
-- ✅ **Caminhos normalizados**: Funciona tanto em Windows quanto em Linux/Mac
-- ✅ **Case-insensitive**: Reconhece extensões em maiúsculas e minúsculas (`.CSV`, `.csv`)
-- ✅ **Caracteres especiais**: Suporta nomes de arquivo com espaços e caracteres especiais
-- ✅ **Múltiplos arquivos**: Importe vários arquivos de uma só vez
-- ✅ **Preserva blocos existentes**: Novos blocos são adicionados sem afetar o código existente
-
-## Exemplos de Uso
-
-### Exemplo 1: Importar CSV de vendas
-```
-Arquivo: vendas_2024.csv
-Resultado: Bloco Python criado com código pronto para importar os dados
-```
-
-### Exemplo 2: Importar múltiplos arquivos
-```
-Arquivos: vendas.csv, clientes.json, produtos.xlsx
-Resultado: 3 blocos Python criados, um para cada arquivo
-```
-
-### Exemplo 3: Análise rápida
-```python
-# Após arrastar o arquivo, você pode continuar editando:
-import pandas as pd
-df = pd.read_csv('/dados/vendas.csv')
-
-# Adicione suas análises:
-print(df.head())
-print(df.describe())
-df.plot(x='data', y='valor')
-```
-
-## Notas Técnicas
-
-- O código gerado usa a biblioteca **pandas** que já está incluída no DataPyn
-- A variável `df` é criada automaticamente para armazenar o DataFrame
-- Você pode editar o código gerado conforme necessário (adicionar parâmetros, mudar nome da variável, etc.)
-- Os blocos criados são do tipo Python e podem ser executados com F5 ou Shift+F5
-
-## Troubleshooting
-
-**Arquivo não é aceito ao arrastar:**
-- Verifique se a extensão do arquivo é `.csv`, `.json`, `.xlsx` ou `.xls`
-- Extensões em maiúsculas também são suportadas (`.CSV`, `.JSON`, etc.)
-
-**Erro ao executar o código:**
-- Verifique se o caminho do arquivo está correto
-- Verifique se o arquivo existe e você tem permissão de leitura
-- Para arquivos Excel, pode ser necessário instalar `openpyxl`: `pip install openpyxl`
-
-## Implementação
-
-Esta funcionalidade foi implementada em:
-- **Arquivo**: `source/src/editors/block_editor.py`
-- **Métodos principais**:
-  - `dragEnterEvent()` - Aceita arquivos arrastados
-  - `dropEvent()` - Processa arquivos soltos
-  - `_generate_import_code()` - Gera o código de importação
-
-## Testes
-
-Testes automatizados estão disponíveis em:
-- `tests/test_block_editor.py::TestFileDragAndDrop`
-
-Para executar os testes:
-```bash
-pytest tests/test_block_editor.py::TestFileDragAndDrop -v
-```
+O código fica em `desktop/src/importCode.ts` e em `import_data`, de `source/datapyn_runtime/data_tools.py`.

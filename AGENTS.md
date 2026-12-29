@@ -18,7 +18,7 @@ See `.github/git-commit-instructions.md` and `.cursor/rules/conventional-commits
 
 For a new release, update the app version in `desktop/package.json`, `desktop/package-lock.json`, `desktop/src-tauri/Cargo.toml`, `desktop/src-tauri/Cargo.lock`, and `desktop/src-tauri/tauri.conf.json`, then run `node scripts/tauri/release.mjs verify-version tauri-vX.Y.Z`. Keep dependency versions, the updater key/feed, and `app.datapyn.tauri` unchanged unless the task explicitly requires them. See `docs/TAURI_RELEASE.md`.
 
-The PyQt version in `pyproject.toml` and its `vX.Y.Z` releases are independent historical artifacts. PSR has no automatic release from `main`; legacy maintenance requires an explicit historical tag or a PyQt-only branch. Historical tags can be rebuilt manually. Do not assume that PSR bumps a maintenance branch without checking its branch configuration.
+The old application, made in PyQt6, left the repository after `tauri-v1.4.1`. Its `vX.Y.Z` tags and releases stay as they are, and nothing publishes new ones. Do not add PyQt6 or any other Qt binding: the packaged runtime excludes them, and `runtime_tests/test_no_pyqt.py` fails.
 
 ## Pull requests (one at a time)
 
@@ -41,7 +41,8 @@ Agents must not run `gh pr create` if an open PR already exists unless the user 
 - Setup: `uv sync --dev --frozen` and `npm --prefix desktop ci`.
 - Dev: `npm --prefix desktop run desktop:dev`.
 - Frontend: `npm --prefix desktop test` and `npm --prefix desktop run build`.
-- Runtime: `uv run pytest -c runtime_tests/pytest.ini runtime_tests -q`.
+- Runtime (`source/datapyn_runtime`): `uv run pytest -c runtime_tests/pytest.ini runtime_tests -q`.
+- Shared engine (`source/src`): `uv run pytest -q`.
 - Rust: from `desktop/src-tauri`, run `cargo fmt --check`, `cargo check --locked`, and `cargo test --locked`.
 - Native build: `npm --prefix desktop run desktop:build -- --no-bundle`; signed distribution is documented in `docs/TAURI_DISTRIBUTION.md`.
 
@@ -52,17 +53,6 @@ DataPyn is a Tauri desktop IDE with Python sidecars and per-session kernels. No 
 ### Linux system dependencies
 
 Match `.github/workflows/tauri.yml`: `libwebkit2gtk-4.1-dev`, `build-essential`, `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `unixodbc-dev`, and `libmariadb-dev`. Driver requirements are in `docs/TAURI_RUNTIME_DISTRIBUTION.md`.
-
-### Historical PyQt maintenance
-
-The retained PyQt source and scripts support maintenance on historical references. Its entry point is `uv run python source/main.py`, and Linux dependencies follow `.github/workflows/tests.yml` or `scripts/linux/install.sh`.
-
-### Historical tests and lint
-
-- Lint: `uv run ruff check source/` (tests are excluded in `pyproject.toml`).
-- **CI-like pytest** (headless, ignores QWebEngine-heavy modules): use the same `--ignore=…` list as `.github/workflows/tests.yml`, plus env `QT_QPA_PLATFORM=offscreen`, `QTWEBENGINE_DISABLE_SANDBOX=1`, `QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox`.
-- **Full GUI tests** (`tests/test_gui.py`, etc.): need a real display (`DISPLAY=:1`) and the WebEngine env vars above; do not force `QT_QPA_PLATFORM=offscreen` for those.
-- `pytest.ini` sets `QT_QPA_PLATFORM=offscreen` by default; override in the shell when running GUI tests with a display.
 
 ### External services (optional)
 

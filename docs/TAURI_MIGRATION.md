@@ -1,5 +1,7 @@
 # Migração do DataPyn para Tauri 2
 
+> A migração terminou. O código PyQt6 saiu do repositório depois da [`tauri-v1.4.1`](https://github.com/natharuc/datapyn/tree/tauri-v1.4.1), onde está a última cópia. Este documento registra como a mudança foi planejada e feita, no estado de outubro de 2026.
+
 ## Objetivo e estágio
 
 Manter o DataPyn como aplicativo desktop instalado, com SQL, Python, arquivos locais, bancos, atalhos e fluxo por blocos, substituindo a apresentação PyQt por React/TypeScript. A primeira entrega é uma fundação executável do fluxo SQL → DataFrame → Python; a migração completa exige a matriz de paridade abaixo.
@@ -82,7 +84,7 @@ npm --prefix desktop ci
 npm --prefix desktop test
 npm --prefix desktop run build
 uv run pytest -c runtime_tests/pytest.ini runtime_tests -q
-uv run python scripts/tauri/check_legacy.py
+uv run pytest -q
 uv run python scripts/tauri/smoke_runtime.py
 uv run python scripts/tauri/smoke_parity.py
 uv run python scripts/tauri/smoke_persistence.py
@@ -94,7 +96,7 @@ O build desktop recompila o sidecar e executa três smokes com estado temporári
 
 Os contratos e limites estão em [configurações PyQt6/Tauri](TAURI_CONFIGURATION_COMPATIBILITY.md) e [persistência das sessões](TAURI_SESSION_PERSISTENCE.md). O JSON público conserva o formato legado; o armazenamento privado usa SQLite e restaura o estado ao abrir o aplicativo.
 
-`check_legacy.py` usa as exclusões da suíte CI do PyQt e instala, antes da coleta, QSettings INI em diretório temporário e um keyring em memória. O construtor Qt `QSettings(organization, application)` usa o formato nativo mesmo após `setDefaultFormat`, por isso o runner também adapta esse overload. Nenhuma configuração ou credencial do desktop deve servir como fixture de teste.
+Nenhuma configuração ou credencial do desktop deve servir como fixture de teste.
 
 ## Fases e critérios de saída
 
@@ -115,7 +117,7 @@ PyInstaller não cria um ambiente de pacotes livremente instalável equivalente 
 
 ## Validação e CI
 
-A pipeline `tauri.yml` é independente da release PyQt e roda em paths da migração. A matriz inicial cobre Windows e Linux: valida frontend, runtime, smoke source, Cargo fmt/check/test e build nativo com smoke do sidecar. Artefatos são entregas de CI; não são publicados como release oficial. Instaladores são opcionais no disparo manual. macOS, assinatura e execução dos instaladores em máquina limpa continuam como gates da fase de distribuição.
+A pipeline `tauri.yml` roda quando o aplicativo, o runtime ou os scripts mudam. A matriz inicial cobre Windows e Linux: valida frontend, runtime, smoke source, Cargo fmt/check/test e build nativo com smoke do sidecar. Artefatos são entregas de CI; não são publicados como release oficial. Instaladores são opcionais no disparo manual. macOS, assinatura e execução dos instaladores em máquina limpa continuam como gates da fase de distribuição.
 
 Métricas de saída: tempo até editar; primeira página da grade; scroll com resultado grande; memória com múltiplas sessões; latência de comandos durante loop/consulta/exportação; cancelamento; shutdown sem processos órfãos; instalação e abertura offline. Registrar hardware, dataset e versões junto de cada comparação. Nenhum ganho numérico de performance é prometido sem medição.
 

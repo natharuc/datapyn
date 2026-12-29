@@ -2,7 +2,7 @@
 
 Inventário do código em `codex/tauri-migration`, revisto em 3 de outubro de 2026. O PyQt é a referência funcional; trocar a tecnologia não autoriza remover atalhos, isolamento entre abas, estados, formatos ou formas de execução. Esta matriz separa presença no código de validação em um banco externo. Foram inventariados 114 comportamentos e os atalhos completos. Status refletem implementação real e testes; aceite externo/nativo permanece explícito.
 
-**Implementado** significa código real integrado e evidência abaixo; não significa que todo driver/gesto foi exercitado em produção. **Parcial** identifica distribuição/aceite incompleto. **Diferença explícita** registra comportamento da nova arquitetura. Referências `[CAT]`, `[RUN]` etc apontam ao índice de código/testes. Evidências PyQt são relativas a `source/src/` e linhas verificadas no legado. Botão sem ação não conta como paridade.
+**Implementado** significa código real integrado e evidência abaixo; não significa que todo driver/gesto foi exercitado em produção. **Parcial** identifica distribuição/aceite incompleto. **Diferença explícita** registra comportamento da nova arquitetura. Referências `[CAT]`, `[RUN]` etc apontam ao índice de código/testes. Evidências PyQt são relativas a `source/src/` no tag [`tauri-v1.4.1`](https://github.com/natharuc/datapyn/tree/tauri-v1.4.1), o último com o código PyQt6, e linhas verificadas no legado. Botão sem ação não conta como paridade.
 
 ## Conexões e namespaces
 
