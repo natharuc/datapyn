@@ -1,44 +1,7 @@
 """Tests for cross-database SQL schema helpers."""
 
-import pytest
-
-from source.src.services.cross_database_schema import (
-    extract_referenced_catalogs,
-    extract_referenced_table_refs,
-    prepare_editor_sql_schema,
-)
-from source.src.services.sql_autocomplete_service import SqlAutoCompleteService
-from source.src.services.sql_schema_validator import validate_sql_schema
-
-
-def test_extract_referenced_catalogs_from_double_dot():
-    sql = "SELECT * FROM premio JOIN esim..pessoa p ON 1 = 1"
-    refs = extract_referenced_catalogs(sql, current_database="Provisao", db_type="mssql")
-    assert "esim" in {name.lower() for name in refs}
-
-
-def test_prepare_editor_sql_schema_includes_referenced_database():
-    schema = {
-        "database": "Provisao",
-        "db_type": "mssql",
-        "tables": [
-            {"name": "Premio", "schema": "dbo", "key": "dbo.Premio"},
-            {"name": "Pessoa", "schema": "dbo", "database": "ESIM", "key": "ESIM.dbo.Pessoa"},
-        ],
-        "columns": {
-            "dbo.Premio": [{"name": "Id", "type": "int"}],
-            "ESIM.dbo.Pessoa": [{"name": "Nome", "type": "varchar"}],
-        },
-    }
-    prepared = prepare_editor_sql_schema(
-        schema,
-        db_type="mssql",
-        referenced_catalogs={"ESIM"},
-    )
-    table_names = {table["name"] for table in prepared["tables"]}
-    assert "Premio" in table_names
-    assert "Pessoa" in table_names
-    assert "ESIM.dbo.Pessoa" in prepared["columns"]
+from src.services.sql_autocomplete_service import SqlAutoCompleteService
+from src.services.sql_schema_validator import validate_sql_schema
 
 
 def test_autocomplete_resolves_esim_double_dot_table():

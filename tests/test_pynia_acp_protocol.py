@@ -2,12 +2,7 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-from src.services.pynia.acp.client import AcpClient
 from src.services.pynia.acp.protocol import initialize_params
-from src.services.pynia.acp.service import AcpSessionService
 from src.services.pynia.acp.session_config import merge_config_snapshot, normalize_config
 from tests.helpers.acp_payloads import (
     CLAUDE_SESSION_NEW,
@@ -16,8 +11,6 @@ from tests.helpers.acp_payloads import (
     CURSOR_SESSION_NEW,
     SET_CONFIG_CURRENT_ONLY,
 )
-
-FAKE_AGENT = str(Path(__file__).parent / "helpers" / "fake_acp_agent.py")
 
 
 def test_initialize_params_advertise_config_options():
@@ -101,21 +94,3 @@ def test_prompt_has_where_why_and_tools():
     text = format_acp_prompt("cria um grafico", ctx)
     assert "WHERE YOU ARE" in text or "CURRENT TAB JSON" in text
     assert "datapyn_chart" in text
-
-
-def test_service_connect_populates_config_before_prompt(qapp, tmp_path):
-    client = AcpClient("claude")
-    svc = AcpSessionService()
-    try:
-        client.start(sys.executable, [FAKE_AGENT], cwd=str(tmp_path))
-        session_id, cfg = svc.connect(client, str(tmp_path), mcp_servers=[])
-        assert session_id
-        assert cfg.session_id == session_id
-        assert cfg.model["hidden"] is False
-        assert cfg.model["values"]
-        assert cfg.reasoning["hidden"] is False
-        assert cfg.reasoning["values"]
-        result = svc.prompt(client, session_id, "ping pong", timeout=10)
-        assert result.get("stopReason") == "end_turn"
-    finally:
-        client.stop()

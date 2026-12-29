@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
-from typing import TYPE_CHECKING, Optional
-
-if TYPE_CHECKING:
-    from src.database.connection_manager import ConnectionManager
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 

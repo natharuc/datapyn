@@ -8,7 +8,6 @@ format strings, and parity between en-US and pt-BR.
 import json
 import os
 import pytest
-from unittest.mock import patch
 
 
 # Path to language files
@@ -180,7 +179,7 @@ class TestLanguageModule:
 
     def test_fallback_to_en_us(self):
         """When a key is missing in target language, fallback to en-US"""
-        from src.language import _Strings, _merge_with_fallback
+        from src.language import _merge_with_fallback
 
         # Simulate a pt-BR missing a key
         fallback = {"menu": {"file": "&File", "special_key": "Special"}}

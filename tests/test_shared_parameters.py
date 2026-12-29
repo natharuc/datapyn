@@ -1,12 +1,10 @@
-from datetime import date
+"""Tests for the parameters that several blocks share."""
 
 import pytest
 
-from src.core.session import Session
 from src.utils.sql_parameter_service import (
     SqlParameterError,
     extract_shared_parameter_names,
-    extract_shared_parameter_tokens,
     merge_shared_parameter_definitions,
     prepare_generic_sql,
     prepare_python_code_with_shared_parameters,
@@ -139,30 +137,6 @@ class TestSharedPythonPreparation:
                 "value = {{missing}}",
                 [_shared_param("missing", value="", sql_type="text")],
             )
-
-
-class TestSessionSharedPersistence:
-    def test_session_serialize_roundtrip_shared_parameters(self):
-        session = Session(session_id="s1", title="Tab")
-        session.shared_parameters = [_shared_param("x", value="1")]
-        session.shared_parameters_enabled = True
-
-        restored = Session.deserialize(session.serialize())
-        assert restored.shared_parameters[0]["name"] == "x"
-        assert restored.shared_parameters_enabled is True
-
-
-def test_shared_panel_hides_when_no_parameters(qtbot):
-    from src.editors.sql_parameters_panel import SharedParametersPanel
-
-    panel = SharedParametersPanel()
-    qtbot.addWidget(panel)
-
-    panel.set_parameters([_shared_param("x", value="1")])
-    assert panel.isVisible() is True
-
-    panel.set_parameters([])
-    assert panel.isVisible() is False
 
 
 class TestSharedParameterDelimiter:

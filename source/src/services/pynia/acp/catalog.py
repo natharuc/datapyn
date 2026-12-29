@@ -294,26 +294,3 @@ def icon_data_uri(spec: AgentSpec) -> str:
     except OSError:
         return ""
     return f"data:image/svg+xml;base64,{encoded}"
-
-
-def load_agent_icon(spec: AgentSpec, size: int = 24):
-    """Render an agent SVG as a QIcon."""
-    from PyQt6.QtCore import QByteArray, QRectF, Qt
-    from PyQt6.QtGui import QIcon, QPainter, QPixmap
-    from PyQt6.QtSvg import QSvgRenderer
-
-    path = icon_path(spec)
-    if not path.is_file():
-        return None
-    try:
-        renderer = QSvgRenderer(QByteArray(path.read_bytes()))
-        if not renderer.isValid():
-            return None
-        pixmap = QPixmap(size, size)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        renderer.render(painter, QRectF(0, 0, size, size))
-        painter.end()
-        return QIcon(pixmap)
-    except Exception:
-        return None

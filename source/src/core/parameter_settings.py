@@ -1,4 +1,4 @@
-"""Shared/global parameter delimiter settings (QSettings-backed)."""
+"""Shared/global parameter delimiter settings."""
 
 from __future__ import annotations
 
@@ -58,17 +58,7 @@ def get_shared_parameter_delimiter() -> str:
     explicit = os.environ.get("DATAPYN_SHARED_PARAMETER_DELIMITER")
     if explicit is not None:
         return _resolve_stored_delimiter(explicit)
-    try:
-        from PyQt6.QtCore import QSettings
-    except ImportError:  # Only the old interface keeps it there.
-        return DEFAULT_SHARED_PARAMETER_DELIMITER
-
-    stored = QSettings("DataPyn", "DataPyn").value(
-        "parameters/shared_delimiter",
-        DEFAULT_SHARED_PARAMETER_DELIMITER,
-        type=str,
-    )
-    return _resolve_stored_delimiter(stored)
+    return DEFAULT_SHARED_PARAMETER_DELIMITER
 
 
 def get_shared_parameter_delimiter_tokens() -> tuple[str, str]:
@@ -79,11 +69,3 @@ def get_shared_parameter_delimiter_tokens() -> tuple[str, str]:
         assert fallback is not None
         return fallback
     return tokens
-
-
-def set_shared_parameter_delimiter(template: str) -> None:
-    """Persist the shared parameter delimiter template."""
-    from PyQt6.QtCore import QSettings
-
-    resolved = _resolve_stored_delimiter(template)
-    QSettings("DataPyn", "DataPyn").setValue("parameters/shared_delimiter", resolved)

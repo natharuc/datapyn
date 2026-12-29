@@ -63,11 +63,9 @@ describe("database marks", () => {
     expect(html).not.toContain("color:");
   });
 
-  it("reuses the existing PyQt logos and changes only the dark-theme monochrome fill", () => {
+  it("changes only the monochrome fill of the logos in the dark theme", () => {
     for (const type of databaseTypes) {
-      const original = readFileSync(new URL(`../../source/src/assets/icons/db/${type}.svg`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
       const light = readFileSync(new URL(`./assets/databases/${type}.svg`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-      expect(light).toBe(original);
       expect(light).toMatch(/viewBox="0 0 [\d.]+ [\d.]+"/);
       expect(light).not.toMatch(/<script|<foreignObject|<image|\bhref=|\bon\w+=/i);
       if (type === "databricks") continue;

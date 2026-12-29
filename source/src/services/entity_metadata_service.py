@@ -978,12 +978,3 @@ class EntityMetadataService:
             indexes=[],
             indexes_supported=False,
         )
-
-
-def __getattr__(name):
-    # The desktop worker is loaded only when the PyQt frontend asks for it.
-    if name == "EntityMetadataWorker":
-        from .entity_metadata_worker import EntityMetadataWorker
-        globals()[name] = EntityMetadataWorker
-        return EntityMetadataWorker
-    raise AttributeError(name)

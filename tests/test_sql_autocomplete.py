@@ -10,7 +10,7 @@ Tests cover:
 
 import pytest
 
-from source.src.services.sql_autocomplete_service import (
+from src.services.sql_autocomplete_service import (
     SqlAutoCompleteService,
     CAT_KEYWORD,
     CAT_TABLE,

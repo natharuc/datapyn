@@ -1,7 +1,7 @@
 """Tests for idle reaper on BlockConnectorPool."""
 
 import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from src.database.block_connector_pool import BlockConnectorPool
 from src.core.connection_ref import ConnectionRef

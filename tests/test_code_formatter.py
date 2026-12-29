@@ -2,12 +2,6 @@
 Testes para o servico de formatacao de codigo.
 """
 
-import pytest
-import sys
-import os
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "source"))
-
 from src.services.code_formatter_service import format_python, format_sql, format_code
 
 
@@ -201,39 +195,3 @@ class TestFormatCode:
 
         result, error = format_code("", "sql")
         assert error is None
-
-
-class TestFormatShortcut:
-    """Testa que o atalho de formatacao esta registrado."""
-
-    def test_format_code_in_default_shortcuts(self):
-        """format_code esta nos atalhos padrao."""
-        from src.core.shortcut_manager import ShortcutManager
-
-        assert "format_code" in ShortcutManager.DEFAULT_SHORTCUTS
-        assert ShortcutManager.DEFAULT_SHORTCUTS["format_code"] == "Ctrl+Shift+F"
-
-    def test_shortcut_is_configurable(self):
-        """Atalho de formatacao pode ser reconfigurado."""
-        import tempfile
-        from pathlib import Path
-        from src.core.shortcut_manager import ShortcutManager
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config_path = Path(tmpdir) / "shortcuts.json"
-            manager = ShortcutManager(str(config_path))
-
-            # Padrao
-            assert manager.get_shortcut("format_code") == "Ctrl+Shift+F"
-
-            # Reconfigurar
-            manager.set_shortcut("format_code", "Alt+Shift+F")
-            assert manager.get_shortcut("format_code") == "Alt+Shift+F"
-
-            # Persistir e recarregar
-            manager2 = ShortcutManager(str(config_path))
-            assert manager2.get_shortcut("format_code") == "Alt+Shift+F"
-
-            # Reset
-            manager2.reset_to_defaults()
-            assert manager2.shortcuts["format_code"] == "Ctrl+Shift+F"

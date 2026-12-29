@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-import pytest
 
 from src.database.query_stream_exporter import (
     CsvStreamWriter,
     ParquetStreamWriter,
-    StreamExportResult,
     _arrow_table_rows,
     _csv_options_use_native_arrow,
     iter_rows_chunked,
@@ -351,7 +346,6 @@ class TestStreamResultSetToFile:
 
 class TestGilYield:
     def test_gil_yield_after_chunk(self, tmp_path, monkeypatch):
-        from unittest.mock import MagicMock
         import src.database.query_stream_exporter as mod
 
         yields = []

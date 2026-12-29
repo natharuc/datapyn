@@ -2,8 +2,6 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from src.database.block_connector_pool import BlockConnectorPool, connect_connector_from_config
 
 

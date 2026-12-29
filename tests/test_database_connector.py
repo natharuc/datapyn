@@ -3,13 +3,12 @@ Testes do DatabaseConnector
 """
 
 import pytest
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 import pandas as pd
 from urllib.parse import unquote
 import sys
 import types
 
-from src.core.connection_ref import ConnectionRef
 
 
 # Mock para pyodbc.drivers() - no CI Linux nao ha ODBC driver instalado
@@ -50,11 +49,11 @@ def _stub_mysql_connection_id(mock_cursor):
 class TestDatabaseConnectorConnectionString:
     """Testes de construção de string de conexão"""
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_sqlserver_windows_auth_string(self, _mock_drivers, monkeypatch):
         """Deve construir string SQL Server com Windows Auth"""
         monkeypatch.setattr(sys, "platform", "win32")
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -72,10 +71,10 @@ class TestDatabaseConnectorConnectionString:
         assert "SERVER=localhost" in result or "SERVER%3Dlocalhost" in result
         assert "Trusted_Connection" in result or "Trusted_Connection%3D" in result
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_sqlserver_sql_auth_string(self, _mock_drivers):
         """Deve construir string SQL Server com SQL Auth"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -89,7 +88,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_mysql_connection_string(self):
         """Deve construir string MySQL"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -102,7 +101,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_mariadb_connection_string(self):
         """MariaDB uses the PyMySQL dialect (no C connector)."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -116,7 +115,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_postgresql_connection_string(self):
         """Deve construir string PostgreSQL"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, connect_args = connector._build_connection_string(
@@ -130,7 +129,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_postgresql_connection_string_accepts_encoding_fallback(self):
         """Fallback de encoding deve ir em connect_args, nao na URL."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, connect_args = connector._build_connection_string(
@@ -150,7 +149,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_postgresql_undefined_table_mixed_case_gets_identifier_hint(self):
         """Erro de tabela inexistente com CamelCase deve explicar aspas no PostgreSQL."""
-        from database.database_connector import _format_sql_error_for_user
+        from src.database.database_connector import _format_sql_error_for_user
 
         error = RuntimeError('(psycopg2.errors.UndefinedTable) ERRO:  relação "xmlpackages" não existe')
 
@@ -162,7 +161,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_postgresql_undefined_table_lowercase_does_not_get_case_hint(self):
         """Tabela lowercase ausente nao deve sugerir problema de CamelCase."""
-        from database.database_connector import _format_sql_error_for_user
+        from src.database.database_connector import _format_sql_error_for_user
 
         error = RuntimeError('relation "xmlpackages" does not exist')
 
@@ -172,7 +171,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_non_postgresql_undefined_table_does_not_get_postgres_hint(self):
         """Hints de case-sensitive sao especificos do PostgreSQL."""
-        from database.database_connector import _format_sql_error_for_user
+        from src.database.database_connector import _format_sql_error_for_user
 
         error = RuntimeError('relation "xmlpackages" does not exist')
 
@@ -182,7 +181,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_connect_postgresql_retries_with_win1252_after_utf8_decode_error(self):
         """Falha de decode no startup do PostgreSQL deve tentar encoding Windows comum."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         first_engine = MagicMock()
         first_conn = MagicMock()
@@ -196,7 +195,7 @@ class TestDatabaseConnectorConnectionString:
         retry_conn.__exit__ = MagicMock(return_value=False)
         retry_engine.connect.return_value = retry_conn
 
-        with patch("database.database_connector.create_engine", side_effect=[first_engine, retry_engine]) as mock_create_engine:
+        with patch("src.database.database_connector.create_engine", side_effect=[first_engine, retry_engine]) as mock_create_engine:
             connector = DatabaseConnector()
             connected = connector.connect("postgresql", "localhost", 5432, "testdb", "user", "pass")
 
@@ -209,7 +208,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_connect_postgresql_decode_retry_preserves_readable_fallback_error(self):
         """Se o retry revelar erro real, ele deve ser propagado em vez do codec cru."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         first_engine = MagicMock()
         first_conn = MagicMock()
@@ -223,14 +222,14 @@ class TestDatabaseConnectorConnectionString:
         retry_conn.__exit__ = MagicMock(return_value=False)
         retry_engine.connect.return_value = retry_conn
 
-        with patch("database.database_connector.create_engine", side_effect=[first_engine, retry_engine]):
+        with patch("src.database.database_connector.create_engine", side_effect=[first_engine, retry_engine]):
             connector = DatabaseConnector()
             with pytest.raises(RuntimeError, match="database docfis does not exist"):
                 connector.connect("postgresql", "localhost", 5432, "docfis", "user", "pass")
 
     def test_databricks_connection_string(self):
         """Deve construir string Databricks com token"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, connect_args = connector._build_connection_string(
@@ -252,7 +251,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_databricks_connection_string_without_http_path(self):
         """Deve construir string Databricks sem http_path"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -270,7 +269,7 @@ class TestDatabaseConnectorConnectionString:
     
     def test_databricks_oauth_connection_string(self):
         """Deve construir string Databricks com OAuth quando sem token"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, connect_args = connector._build_connection_string(
@@ -292,7 +291,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_unsupported_database_raises_error(self):
         """Banco nao suportado deve lancar erro"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
 
@@ -303,11 +302,11 @@ class TestDatabaseConnectorConnectionString:
 
         assert "Unsupported database type" in str(exc_info.value)
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_sqlserver_localdb_connection_string(self, _mock_drivers, monkeypatch):
         """Deve construir string LocalDB sem porta e com Windows Auth automatico"""
         monkeypatch.setattr(sys, "platform", "win32")
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
         from urllib.parse import unquote
 
         connector = DatabaseConnector()
@@ -332,10 +331,10 @@ class TestDatabaseConnectorConnectionString:
         assert "UID=" not in decoded
         assert "PWD=" not in decoded
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_sqlserver_standard_connection_still_uses_port(self, _mock_drivers):
         """Conexao SQL Server padrao deve continuar usando porta"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -353,10 +352,10 @@ class TestDatabaseConnectorConnectionString:
         assert "UID=user" in decoded
         assert "PWD=pass" in decoded
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_sqlserver_mfa_connection_string_uses_interactive_auth(self, _mock_drivers):
         """Conexao SQL Server com MFA deve usar token Entra no lugar do auth do driver."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -377,10 +376,10 @@ class TestDatabaseConnectorConnectionString:
         assert "PWD=" not in decoded
         assert "Trusted_Connection=yes" not in decoded
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_sqlserver_mfa_without_username_builds_connection_string(self, _mock_drivers):
         """MFA deve permitir omitir username e usar a tela Microsoft para escolher a conta."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -400,7 +399,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_sqlserver_access_token_struct_uses_utf16le(self):
         """Struct de access token deve seguir o formato esperado pelo ODBC."""
-        from database.database_connector import _build_sqlserver_access_token_struct
+        from src.database.database_connector import _build_sqlserver_access_token_struct
 
         packed = _build_sqlserver_access_token_struct("abc")
         expected_payload = "abc".encode("utf-16-le")
@@ -408,10 +407,10 @@ class TestDatabaseConnectorConnectionString:
         assert packed[:4] == len(expected_payload).to_bytes(4, "little")
         assert packed[4:] == expected_payload
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_connect_sqlserver_mfa_registers_access_token_handler(self, _mock_drivers):
         """Conexao MFA deve injetar access token via do_connect do SQLAlchemy."""
-        from database.database_connector import (
+        from src.database.database_connector import (
             DatabaseConnector,
             SQLSERVER_ENTRA_SCOPE,
             SQL_COPT_SS_ACCESS_TOKEN,
@@ -429,9 +428,9 @@ class TestDatabaseConnectorConnectionString:
                 return fn
             return decorator
 
-        with patch("database.database_connector._create_sqlserver_mfa_credential", return_value=mock_credential):
-            with patch("database.database_connector.create_engine") as mock_create_engine:
-                with patch("database.database_connector.event.listens_for", side_effect=fake_listens_for):
+        with patch("src.database.database_connector._create_sqlserver_mfa_credential", return_value=mock_credential):
+            with patch("src.database.database_connector.create_engine") as mock_create_engine:
+                with patch("src.database.database_connector.event.listens_for", side_effect=fake_listens_for):
                     mock_engine = MagicMock()
                     mock_conn = MagicMock()
                     mock_conn.__enter__ = MagicMock(return_value=mock_conn)
@@ -457,16 +456,16 @@ class TestDatabaseConnectorConnectionString:
 
     def test_prepare_sqlserver_mfa_credential_persists_auth_record(self, tmp_path):
         """Primeira autenticacao MFA deve persistir AuthenticationRecord para reuse silencioso."""
-        from database.database_connector import _prepare_sqlserver_mfa_credential, SQLSERVER_ENTRA_SCOPE
+        from src.database.database_connector import _prepare_sqlserver_mfa_credential, SQLSERVER_ENTRA_SCOPE
 
         first_credential = MagicMock()
         first_record = MagicMock()
         persisted_credential = MagicMock()
 
-        with patch("database.database_connector._read_sqlserver_auth_record", return_value=None):
-            with patch("database.database_connector._write_sqlserver_auth_record") as mock_write:
+        with patch("src.database.database_connector._read_sqlserver_auth_record", return_value=None):
+            with patch("src.database.database_connector._write_sqlserver_auth_record") as mock_write:
                 with patch(
-                    "database.database_connector._create_sqlserver_mfa_credential",
+                    "src.database.database_connector._create_sqlserver_mfa_credential",
                     side_effect=[first_credential, persisted_credential],
                 ):
                     first_credential.authenticate.return_value = first_record
@@ -479,7 +478,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_read_sqlserver_auth_record_deserializes_file(self, tmp_path):
         """AuthenticationRecord persistido deve ser carregado do disco."""
-        from database.database_connector import _read_sqlserver_auth_record
+        from src.database.database_connector import _read_sqlserver_auth_record
 
         auth_record_path = tmp_path / "record.json"
         auth_record_path.write_text("serialized-record", encoding="utf-8")
@@ -488,7 +487,7 @@ class TestDatabaseConnectorConnectionString:
         fake_authentication_record.deserialize.return_value = "record"
         fake_identity_module = types.SimpleNamespace(AuthenticationRecord=fake_authentication_record)
 
-        with patch("database.database_connector._get_sqlserver_auth_record_path", return_value=auth_record_path):
+        with patch("src.database.database_connector._get_sqlserver_auth_record_path", return_value=auth_record_path):
             with patch.dict(sys.modules, {"azure.identity": fake_identity_module}):
                 result = _read_sqlserver_auth_record("azure-sql.database.windows.net")
 
@@ -497,7 +496,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_azure_sql_change_database_reconnects(self):
         """Azure SQL Database deve reconectar em vez de emitir USE."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -535,7 +534,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_execute_query_use_on_azure_sql_reconnects(self):
         """USE isolado em Azure SQL deve virar troca de conexao, sem erro 40508."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -555,7 +554,7 @@ class TestDatabaseConnectorConnectionString:
 
     def test_azure_sql_batches_skip_init_use(self):
         """Azure SQL batches nao devem executar USE inicial na raw connection."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -580,11 +579,11 @@ class TestDatabaseConnectorConnectionString:
         mock_cursor.execute.assert_called_once_with("SELECT 1")
         assert result.iloc[0, 0] == 1
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_sqlserver_legacy_windows_flag_keeps_backward_compatibility(self, _mock_drivers, monkeypatch):
         """Flag antiga de Windows Auth deve continuar funcionando sem auth_mode salvo."""
         monkeypatch.setattr(sys, "platform", "win32")
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -608,7 +607,7 @@ class TestDatabaseConnectorState:
 
     def test_initial_state(self):
         """Estado inicial deve estar desconectado"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
 
@@ -618,7 +617,7 @@ class TestDatabaseConnectorState:
 
     def test_supported_databases(self):
         """Deve ter bancos suportados definidos"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
 
@@ -631,10 +630,10 @@ class TestDatabaseConnectorState:
 class TestDatabaseConnectorMocked:
     """Testes com conexão mockada"""
 
-    @patch("database.database_connector.create_engine")
+    @patch("src.database.database_connector.create_engine")
     def test_connect_success(self, mock_create_engine):
         """Conexão bem sucedida deve retornar True"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         # Setup mock
         mock_engine = MagicMock()
@@ -654,7 +653,7 @@ class TestDatabaseConnectorMocked:
 
     def test_execute_query_returns_dataframe(self):
         """execute_query deve retornar DataFrame preservando strings numericas."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         mock_engine, mock_raw_conn, mock_cursor = _setup_raw_dbapi_mocks()
         _stub_mysql_connection_id(mock_cursor)
@@ -676,7 +675,7 @@ class TestDatabaseConnectorMocked:
 
     def test_execute_query_preserves_text_columns_with_nulls(self):
         """SELECT generico nao deve converter texto numerico em inteiro mesmo com NULL."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         mock_engine, _mock_raw_conn, mock_cursor = _setup_raw_dbapi_mocks()
 
@@ -696,7 +695,7 @@ class TestDatabaseConnectorMocked:
 
     def test_execute_query_multiple_selects_preserve_driver_values(self):
         """Multiplos SELECTs devem retornar DataFrames sem passar por inferencia do pandas.read_sql."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         mock_engine, _mock_raw_conn, mock_cursor = _setup_raw_dbapi_mocks()
         _stub_mysql_connection_id(mock_cursor)
@@ -732,7 +731,7 @@ class TestDatabaseConnectorMocked:
 
     def test_postgresql_create_database_runs_with_autocommit(self):
         """CREATE DATABASE no PostgreSQL deve executar fora de bloco de transacao."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         mock_engine = MagicMock()
         mock_connection = MagicMock()
@@ -757,7 +756,7 @@ class TestDatabaseConnectorMocked:
 
     def test_postgresql_create_database_detection_ignores_leading_comments(self):
         """Comentarios antes do CREATE DATABASE nao devem impedir autocommit."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "postgresql"
@@ -768,7 +767,7 @@ class TestDatabaseConnectorMocked:
 
     def test_postgresql_regular_statement_keeps_transaction_commit(self):
         """DML comum continua usando transacao normal."""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         mock_engine, mock_raw_conn, mock_cursor = _setup_raw_dbapi_mocks()
         mock_cursor.rowcount = 1
@@ -788,7 +787,7 @@ class TestDatabaseConnectorEdgeCases:
 
     def test_special_characters_in_password(self):
         """Senha com caracteres especiais"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -801,7 +800,7 @@ class TestDatabaseConnectorEdgeCases:
 
     def test_custom_driver_sqlserver(self):
         """Driver customizado SQL Server"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         result, _ = connector._build_connection_string(
@@ -824,7 +823,7 @@ class TestUseDatabasePersistence:
 
     def test_connection_params_updated_on_use(self):
         """USE deve atualizar connection_params['database']"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.connection_params = {"database": "gecon"}
@@ -864,7 +863,7 @@ class TestUseDatabasePersistence:
 
     def test_mssql_batch_sends_use_before_query(self):
         """_execute_mssql_batches deve enviar USE antes da query"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -893,16 +892,15 @@ class TestUseDatabasePersistence:
         # batch cursor deve ter executado a query
         mock_cursor.execute.assert_called_once_with("SELECT 1")
 
-    @patch("database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
+    @patch("src.database.database_connector.pyodbc.drivers", return_value=_MOCK_ODBC_DRIVERS)
     def test_checkout_event_registered_for_sqlserver(self, _mock_drivers, monkeypatch):
         """Engine SQL Server deve registrar evento checkout no pool"""
         monkeypatch.setattr(sys, "platform", "win32")
-        from database.database_connector import DatabaseConnector
-        from sqlalchemy import event
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
 
-        with patch("database.database_connector.create_engine") as mock_create_engine:
+        with patch("src.database.database_connector.create_engine") as mock_create_engine:
             mock_engine = MagicMock()
             mock_conn = MagicMock()
             mock_conn.__enter__ = MagicMock(return_value=mock_conn)
@@ -910,7 +908,7 @@ class TestUseDatabasePersistence:
             mock_engine.connect.return_value = mock_conn
             mock_create_engine.return_value = mock_engine
 
-            with patch("database.database_connector.event") as mock_event:
+            with patch("src.database.database_connector.event") as mock_event:
                 connector.connect("sqlserver", "localhost", 1433, "testdb", use_windows_auth=True)
 
                 # Deve ter registrado evento "checkout" no pool
@@ -921,7 +919,7 @@ class TestSplitSqlBatches:
     """Testes para split de batches SQL no separador GO"""
 
     def _split(self, query):
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
         return DatabaseConnector._split_sql_batches(query)
 
     def test_single_batch_no_go(self):
@@ -1028,7 +1026,7 @@ class TestMssqlBatchesExecution:
 
     def test_multiple_batches_executed_sequentially(self):
         """Cada batch deve ser executado em sequencia na mesma conexao"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -1060,7 +1058,7 @@ class TestSplitSqlStatements:
     """Tests for _split_sql_statements - DELIMITER-aware SQL splitting"""
 
     def _split(self, query):
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
         return DatabaseConnector._split_sql_statements(query)
 
     # --- Basic splitting on semicolon ---
@@ -1317,7 +1315,7 @@ class TestMssqlBatchErrorHandling:
     def test_batch_error_continues_and_reports(self):
         """Erro num batch deve continuar executando os demais (como SSMS)"""
         import pyodbc
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -1349,7 +1347,7 @@ class TestMssqlBatchErrorHandling:
     def test_all_batches_fail_raises_error(self):
         """Se todos os batches falharem, deve levantar excecao"""
         import pyodbc
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -1373,7 +1371,7 @@ class TestMssqlEmptyResultSet:
     """Empty result sets must produce a columns-only DataFrame, not a message row."""
 
     def test_zero_row_select_returns_columns_only(self):
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -1399,7 +1397,7 @@ class TestMssqlEmptyResultSet:
         assert "Result" not in result.columns
 
     def test_ddl_only_returns_success_message(self):
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         connector = DatabaseConnector()
         connector.db_type = "sqlserver"
@@ -1425,11 +1423,11 @@ class TestMssqlEmptyResultSet:
 class TestDatabricksOAuthRetry:
     """Testes para retry automatico quando OAuth token do Databricks expira"""
 
-    @patch("database.database_connector._get_oauth_token_cache_path")
-    @patch("database.database_connector.create_engine")
+    @patch("src.database.database_connector._get_oauth_token_cache_path")
+    @patch("src.database.database_connector.create_engine")
     def test_retry_on_expired_oauth_token(self, mock_create_engine, mock_cache_path):
         """Deve limpar cache e reconectar quando token OAuth expira"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         # First engine raises KeyError('access_token') on connect,
         # second engine succeeds
@@ -1469,10 +1467,10 @@ class TestDatabricksOAuthRetry:
         # First engine should have been disposed
         mock_engine_fail.dispose.assert_called_once()
 
-    @patch("database.database_connector.create_engine")
+    @patch("src.database.database_connector.create_engine")
     def test_non_databricks_keyerror_propagates(self, mock_create_engine):
         """KeyError que nao e de OAuth Databricks deve propagar normalmente"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         mock_conn = MagicMock()
         mock_conn.__enter__ = MagicMock(side_effect=KeyError("something_else"))
@@ -1490,11 +1488,11 @@ class TestDatabricksOAuthRetry:
                 http_path="/sql/1.0/warehouses/abc"
             )
 
-    @patch("database.database_connector._get_oauth_token_cache_path")
-    @patch("database.database_connector.create_engine")
+    @patch("src.database.database_connector._get_oauth_token_cache_path")
+    @patch("src.database.database_connector.create_engine")
     def test_retry_works_even_without_cache_file(self, mock_create_engine, mock_cache_path):
         """Retry deve funcionar mesmo se arquivo de cache nao existir"""
-        from database.database_connector import DatabaseConnector
+        from src.database.database_connector import DatabaseConnector
 
         mock_conn_fail = MagicMock()
         mock_conn_fail.__enter__ = MagicMock(side_effect=KeyError("access_token"))
@@ -1530,7 +1528,7 @@ class TestDatabricksOAuthRetry:
 
 class TestSqlAlchemyEnginePool:
   def test_build_engine_kwargs_on_prem_sqlserver_uses_recycle_not_pre_ping(self):
-      from database.database_connector import build_sqlalchemy_engine_kwargs
+      from src.database.database_connector import build_sqlalchemy_engine_kwargs
 
       kwargs = build_sqlalchemy_engine_kwargs("sqlserver", "sql01.corp.local")
       assert kwargs["pool_recycle"] == 300
@@ -1538,10 +1536,9 @@ class TestSqlAlchemyEnginePool:
       assert "pool_pre_ping" not in kwargs
 
   def test_build_engine_kwargs_azure_sql_enables_pre_ping(self):
-      from database.database_connector import build_sqlalchemy_engine_kwargs
+      from src.database.database_connector import build_sqlalchemy_engine_kwargs
 
       kwargs = build_sqlalchemy_engine_kwargs(
           "sqlserver", "myserver.database.windows.net"
       )
       assert kwargs["pool_pre_ping"] is True
-

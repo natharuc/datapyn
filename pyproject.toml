@@ -1,13 +1,9 @@
 [project]
 name = "DataPyn"
-version = "1.60.2"
+# The version of the app is in desktop/package.json.
+version = "0.0.0"
 requires-python = ">=3.12"
 dependencies = [
-    # GUI Framework
-    "PyQt6>=6.11.0",
-    "PyQt6-WebEngine>=6.11.0",
-    "QtAwesome>=1.4.0",
-    "qt-material>=2.14",
     # Database Drivers
     "sqlalchemy>=2.0.50",
     "pymssql>=2.3.13",
@@ -37,7 +33,6 @@ dependencies = [
     "fastexcel>=0.20.0",
     "jinja2>=3.1.0",
     # Utilities
-    "python-dotenv>=1.2.2",
     "cryptography>=48.0.0",
     "keyring>=25.0.0",
     "paramiko>=5.0.0,<6",
@@ -59,14 +54,9 @@ dev = [
     # Testing
     "pytest>=9.0.3",
     "pytest-cov>=7.1.0",
-    "pytest-qt>=4.5.0",
-    "pytest-subtests>=0.13.0",
-    "pytest-env>=1.6.0",
     "pytest-timeout>=2.3.0",
     # Security audit (CI + local: uv run pip-audit)
     "pip-audit>=2.9.0",
-    # Release parser (scripts/datapyn_commit_parser.py + tests)
-    "python-semantic-release>=10.5.3",
     # Build
     "pyinstaller>=6.20.0",
     "ruff>=0.15.17",
@@ -85,31 +75,13 @@ constraint-dependencies = [
 ]
 override-dependencies = [
     "msgpack>=1.2.3,<2",
-    "click>=8.3.3",
     "setuptools>=84.1.0,<85",
-    "gitpython>=3.2.1,<4",
     "pip>=26.2",
     "thrift>=0.24.0",
     # Databricks still caps OAuthLib below its fixed release. OAuthLib 4 changes
     # server endpoints; the OAuth client APIs used by Databricks are preserved.
     "oauthlib>=4.0.1,<5",
 ]
-
-
-[tool.semantic_release]
-version_toml = ["pyproject.toml:project.version"]
-commit_message = "chore(release): {version} [skip ci]"
-commit_parser = "scripts/datapyn_commit_parser.py:DatapynCommitParser"
-
-[tool.semantic_release.commit_parser_options]
-minor_tags = ["feat"]
-patch_tags = ["fix", "perf", "refactor", "revert", "build"]
-other_allowed_tags = ["chore", "ci", "docs", "style", "test"]
-ignore_merge_commits = false
-parse_squash_commits = true
-
-[tool.semantic_release.remote]
-ignore_token_for_push = true
 
 [tool.ruff]
 line-length = 120
