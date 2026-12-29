@@ -4,13 +4,17 @@ import pytest
 
 from src.utils.sql_parameter_service import (
     SqlParameterError,
-    extract_shared_parameter_names,
+    extract_shared_parameter_tokens,
     merge_shared_parameter_definitions,
     prepare_generic_sql,
     prepare_python_code_with_shared_parameters,
     prepare_sqlserver_batch,
     shared_parameter_id,
 )
+
+
+def _names(text):
+    return [token.name for token in extract_shared_parameter_tokens(text)]
 
 
 def _shared_param(name, value="123", sql_type="integer", input_kind="value", options=None, default_value=""):
@@ -31,11 +35,11 @@ def _shared_param(name, value="123", sql_type="integer", input_kind="value", opt
 class TestSharedParameterScanner:
     def test_extract_shared_parameter_tokens(self):
         text = "select * from t where id = {{x}} and name = {{ y }}"
-        assert extract_shared_parameter_names(text) == ["x", "y"]
+        assert _names(text) == ["x", "y"]
 
     def test_triple_brace_is_not_a_token(self):
         text = "select {{{a}}} from t"
-        assert extract_shared_parameter_names(text) == []
+        assert _names(text) == []
 
 
 class TestSharedParameterMerge:
@@ -170,7 +174,7 @@ class TestSharedParameterDelimiter:
         )
         sql_parameter_service._shared_parameter_pattern.cache_clear()
         text = "select * from t where id = ::foo:: and name = :: bar ::"
-        assert extract_shared_parameter_names(text) == ["foo", "bar"]
+        assert _names(text) == ["foo", "bar"]
 
     def test_double_colon_delimiter_prepare_generic_sql(self, monkeypatch):
         from src.core import parameter_settings
@@ -198,7 +202,7 @@ class TestSharedParameterDelimiter:
         )
         sql_parameter_service._shared_parameter_pattern.cache_clear()
         text = "select * from t where id = {foo} and name = { bar }"
-        assert extract_shared_parameter_names(text) == ["foo", "bar"]
+        assert _names(text) == ["foo", "bar"]
 
     def test_single_brace_delimiter_prepare_generic_sql(self, monkeypatch):
         from src.core import parameter_settings
@@ -218,7 +222,7 @@ class TestSharedParameterDelimiter:
 
     def test_default_double_brace_still_works(self):
         text = "select * from t where id = {{x}}"
-        assert extract_shared_parameter_names(text) == ["x"]
+        assert _names(text) == ["x"]
 
     def test_double_colon_does_not_intercept_double_brace(self, monkeypatch):
         from src.core import parameter_settings
@@ -230,4 +234,4 @@ class TestSharedParameterDelimiter:
         )
         sql_parameter_service._shared_parameter_pattern.cache_clear()
         text = "select * from t where id = {{x}}"
-        assert extract_shared_parameter_names(text) == []
+        assert _names(text) == []

@@ -409,46 +409,6 @@ class TestCompletions:
         assert "name" in n
 
 
-# ==============================================================
-# Alias Resolution
-# ==============================================================
-
-class TestAliasResolution:
-    """Test _resolve_aliases correctly parses FROM/JOIN clauses."""
-
-    def test_simple_alias(self, service):
-        aliases = service._resolve_aliases("SELECT * FROM users u")
-        assert aliases.get("u") == "users"
-
-    def test_alias_with_as(self, service):
-        aliases = service._resolve_aliases("SELECT * FROM users AS u")
-        assert aliases.get("u") == "users"
-
-    def test_join_alias(self, service):
-        sql = "SELECT * FROM users u JOIN orders o ON u.id = o.user_id"
-        aliases = service._resolve_aliases(sql)
-        assert aliases.get("u") == "users"
-        assert aliases.get("o") == "orders"
-
-    def test_left_join_alias(self, service):
-        sql = "SELECT * FROM users u LEFT JOIN orders o ON u.id = o.user_id"
-        aliases = service._resolve_aliases(sql)
-        assert aliases.get("u") == "users"
-        assert aliases.get("o") == "orders"
-
-    def test_no_alias(self, service):
-        aliases = service._resolve_aliases("SELECT * FROM users")
-        # Table name maps to itself
-        assert aliases.get("users") == "users"
-
-    def test_case_insensitive_alias(self, service):
-        aliases = service._resolve_aliases("SELECT * FROM Users U")
-        assert aliases.get("u") == "Users"
-
-    def test_keyword_not_treated_as_alias(self, service):
-        sql = "SELECT * FROM users WHERE id = 1"
-        aliases = service._resolve_aliases(sql)
-        assert "where" not in aliases or aliases.get("where") is None
         # 'WHERE' should not be an alias
 
 
@@ -501,7 +461,7 @@ class TestEdgeCases:
 
     def test_set_schema_none(self, service):
         service.set_schema(None)
-        assert service.get_schema() == {}
+        assert service._schema == {}
 
     def test_set_schema_empty(self, service):
         service.set_schema({})
@@ -789,8 +749,8 @@ class TestSchemaQualifiedAutocomplete:
 
     def test_from_context_excludes_cdc_key_without_schema_field(self, qualified_service):
         qualified_service.set_schema({
-            **qualified_service.get_schema(),
-            "tables": qualified_service.get_schema()["tables"] + [
+            **qualified_service._schema,
+            "tables": qualified_service._schema["tables"] + [
                 {
                     "name": "ITEMCERTIFICADOAPOLICE_CT",
                     "key": "cdc.ITEMCERTIFICADOAPOLICE_CT",
@@ -798,7 +758,7 @@ class TestSchemaQualifiedAutocomplete:
                 },
             ],
             "columns": {
-                **qualified_service.get_schema()["columns"],
+                **qualified_service._schema["columns"],
                 "cdc.ITEMCERTIFICADOAPOLICE_CT": [
                     {"name": "id", "type": "bigint", "display_type": "bigint"},
                 ],
@@ -810,12 +770,12 @@ class TestSchemaQualifiedAutocomplete:
 
     def test_from_context_excludes_cdc_schema_tables(self, qualified_service):
         qualified_service.set_schema({
-            **qualified_service.get_schema(),
-            "tables": qualified_service.get_schema()["tables"] + [
+            **qualified_service._schema,
+            "tables": qualified_service._schema["tables"] + [
                 {"name": "ITEMCERTIFICADOAPOLICE_CT", "schema": "cdc", "type": "TABLE"},
             ],
             "columns": {
-                **qualified_service.get_schema()["columns"],
+                **qualified_service._schema["columns"],
                 "cdc.ITEMCERTIFICADOAPOLICE_CT": [
                     {"name": "id", "type": "bigint", "display_type": "bigint"},
                 ],
@@ -839,12 +799,12 @@ class TestSchemaQualifiedAutocomplete:
 
     def test_cdc_schema_dot_shows_cdc_tables(self, qualified_service):
         qualified_service.set_schema({
-            **qualified_service.get_schema(),
-            "tables": qualified_service.get_schema()["tables"] + [
+            **qualified_service._schema,
+            "tables": qualified_service._schema["tables"] + [
                 {"name": "ITEMCERTIFICADOAPOLICE_CT", "schema": "cdc", "type": "TABLE"},
             ],
             "columns": {
-                **qualified_service.get_schema()["columns"],
+                **qualified_service._schema["columns"],
                 "cdc.ITEMCERTIFICADOAPOLICE_CT": [
                     {"name": "id", "type": "bigint", "display_type": "bigint"},
                 ],
@@ -1023,18 +983,6 @@ class TestDatabricksAutocomplete:
         result = databricks_service.get_completions(sql, 0, 9)
         n = names(result)
         assert "imsi" in n
-
-    def test_missing_namespace_reports_cache_miss(self, databricks_service):
-        databricks_service.set_schema({
-            **databricks_service._schema,
-            "databases": ["main", "mag_bronze"],
-            "catalog_schemas": {"main": ["default", "audit"]},
-        })
-        sql = "SELECT * FROM mag_bronze.esim."
-        assert databricks_service.missing_databricks_namespace(sql, 0, len(sql)) == (
-            "mag_bronze",
-            "esim",
-        )
 
 
 class TestDerivedAndTemporarySources:

@@ -192,22 +192,6 @@ def merge_config_snapshot(
     return merged
 
 
-def filter_values(values: list[dict[str, str]], query: str) -> list[dict[str, str]]:
-    """Case-insensitive filter used by the LLM search picker."""
-    needle = (query or "").strip().lower()
-    if not needle:
-        return list(values or [])
-    out = []
-    for item in values or []:
-        blob = " ".join(
-            str(item.get(key) or "")
-            for key in ("name", "value", "description")
-        ).lower()
-        if needle in blob:
-            out.append(item)
-    return out
-
-
 def composer_selectors(
     session_result: Optional[dict[str, Any]] = None,
     *,
@@ -257,9 +241,6 @@ class NormalizedConfig:
     @property
     def session_id(self) -> str:
         return str(self.raw.get("sessionId") or self.raw.get("session_id") or "")
-
-    def to_selectors(self) -> dict[str, Any]:
-        return {"model": self.model, "reasoning": self.reasoning}
 
 
 def normalize_config(

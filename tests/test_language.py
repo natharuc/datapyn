@@ -212,34 +212,6 @@ class TestLanguageModule:
         assert "MyDB" in result
         assert "testdb" in result
 
-    def test_get_available_languages(self):
-        """get_available_languages returns at least en-US and pt-BR"""
-        from src.language import get_available_languages
-
-        languages = get_available_languages()
-        codes = [lang["code"] for lang in languages]
-
-        assert "en-US" in codes
-        assert "pt-BR" in codes
-
-    def test_language_names(self):
-        """Available languages have proper display names"""
-        from src.language import get_available_languages
-
-        languages = get_available_languages()
-        lang_map = {lang["code"]: lang["name"] for lang in languages}
-
-        assert "English" in lang_map.get("en-US", "")
-        assert "Portugu" in lang_map.get("pt-BR", "")  # Portugues
-
-    def test_init_language_function(self):
-        """init_language() initializes the global S singleton"""
-        from src.language import init_language, S
-
-        init_language("en-US")
-        assert S.language_code == "en-US"
-        assert S.menu.file == "&File"
-
     def test_singleton_pattern(self):
         """_Strings is a singleton - multiple instances are the same object"""
         from src.language import _Strings

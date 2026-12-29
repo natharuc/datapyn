@@ -1,15 +1,19 @@
-"""Pynia ACP client: catalog, handshake, tab lock, persistence, MCP, autocomplete."""
+"""The agents that Pynia starts: catalog, permissions, choices of model and prompt."""
 
 from __future__ import annotations
 
 import sys
 
-from src.services.pynia.acp.catalog import AGENT_IDS, list_agents, probe_status, resolve_launch
+from src.services.pynia.acp.catalog import list_agents, probe_status, resolve_launch
+
+
+def _prompt(text, context):
+    from src.services.pynia.acp.turn_context import format_acp_prompt_parts
+
+    return "\n\n".join(part["text"] for part in format_acp_prompt_parts(text, context))
 
 
 def test_acp_prompt_includes_active_result():
-    from src.services.pynia.acp.turn_context import format_acp_prompt
-
     ctx = {
         "tab_id": "t1",
         "execution_state": {
@@ -20,14 +24,14 @@ def test_acp_prompt_includes_active_result():
             }
         },
     }
-    text = format_acp_prompt("grafico", ctx)
+    text = _prompt("grafico", ctx)
     assert "premio" in text
     assert "grafico" in text
     assert '"rows": 10' in text or "rows" in text
 
 
 def test_acp_prompt_says_already_connected_and_lists_variables():
-    from src.services.pynia.acp.turn_context import format_acp_prompt, format_acp_prompt_parts
+    from src.services.pynia.acp.turn_context import format_acp_prompt_parts
 
     ctx = {
         "tab_id": "t1",
@@ -38,7 +42,7 @@ def test_acp_prompt_says_already_connected_and_lists_variables():
         "variables": {"df": "DataFrame(10, 3)"},
         "execution_state": {"active_result": {"rows": 10, "columns": ["id"]}},
     }
-    text = format_acp_prompt("quantas linhas tem o df?", ctx)
+    text = _prompt("quantas linhas tem o df?", ctx)
     assert "connected=ESIM" in text
     assert "Do NOT call datapyn_database operation=connect or open" in text
     assert '"df": "DataFrame(10, 3)"' in text
@@ -90,16 +94,6 @@ def test_which_command_finds_extra_bin(tmp_path, monkeypatch):
     monkeypatch.setattr("src.services.pynia.acp.catalog.shutil.which", lambda _cmd: None)
     monkeypatch.setattr("src.services.pynia.acp.catalog.extra_bin_dirs", lambda: [tmp_path])
     assert which_command("agent") == str(exe)
-
-
-def test_icon_data_uri_for_brand_svgs():
-    from src.services.pynia.acp.catalog import get_agent, icon_data_uri, icon_path
-
-    for agent_id in AGENT_IDS:
-        spec = get_agent(agent_id)
-        assert icon_path(spec).is_file()
-        uri = icon_data_uri(spec)
-        assert uri.startswith("data:image/svg+xml;base64,")
 
 
 def test_popen_argv_wraps_windows_cmd():
@@ -235,7 +229,7 @@ def test_merge_config_snapshot_keeps_option_lists():
 
 
 def test_composer_selectors_config_id_legacy_models_and_mode():
-    from src.services.pynia.acp.session_config import composer_selectors, filter_values
+    from src.services.pynia.acp.session_config import composer_selectors
 
     sel = composer_selectors(
         {
@@ -274,14 +268,6 @@ def test_composer_selectors_config_id_legacy_models_and_mode():
     assert legacy["model"]["current"] == "sonnet"
     assert legacy["model"]["hidden"] is False
     assert legacy["reasoning"]["hidden"] is True
-
-    values = [
-        {"value": "gpt-5", "name": "GPT-5", "description": "flagship"},
-        {"value": "sonnet", "name": "Claude Sonnet"},
-    ]
-    assert [item["value"] for item in filter_values(values, "son")] == ["sonnet"]
-    assert [item["value"] for item in filter_values(values, "FLAG")] == ["gpt-5"]
-    assert len(filter_values(values, "")) == 2
 
 
 def test_prompt_parts_include_image_attachments():

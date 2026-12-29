@@ -7,35 +7,6 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 
-def attached_references_directive(refs) -> str:
-    """Directive for #block/#tab references the user typed in the chat.
-
-    Explicit attachments outrank the focused block as the target.
-    """
-    if not refs:
-        return ""
-    labels = []
-    for ref in refs:
-        if not isinstance(ref, dict) or not ref.get("ok"):
-            continue
-        if ref.get("type") == "block":
-            labels.append(
-                f"block `{ref.get('name', '?')}` "
-                f"({ref.get('language', '?')}, {ref.get('lines', 0)} lines)"
-            )
-        elif ref.get("type") == "tab":
-            labels.append(f"tab `{ref.get('title', '?')}`")
-    if not labels:
-        return ""
-    return (
-        "**USER ATTACHMENTS (highest priority)**: the user explicitly referenced "
-        + ", ".join(labels)
-        + ". Their full content is in `active_references` in the context JSON — "
-        "treat them as the primary targets, above the focused block, and do not "
-        "re-inspect them."
-    )
-
-
 def start_here_directive(focus: Optional[Dict[str, Any]]) -> str:
     if not focus:
         return (

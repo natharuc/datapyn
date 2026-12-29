@@ -2,9 +2,9 @@
 
 import pytest
 
-from src.language import init_language
+from src.language import S
 
-init_language("en-US")
+S.init("en-US")
 
 
 @pytest.fixture(scope="session", autouse=True)

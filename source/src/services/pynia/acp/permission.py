@@ -36,12 +36,6 @@ _HTTP_PROBE = re.compile(
     re.IGNORECASE,
 )
 
-HTTP_PROBE_REJECT_MESSAGE = (
-    "There is no DataPyn HTTP server. You are inside the DataPyn desktop IDE. "
-    "Use datapyn_* MCP tools (datapyn_inspect, datapyn_query, datapyn_chart, …) "
-    "instead of curl/localhost."
-)
-
 _ASK_KINDS = frozenset({"delete", "move"})
 
 
@@ -159,30 +153,3 @@ def allow_option_id(params: dict[str, Any]) -> str:
         if "allow" in oid.lower():
             return oid
     return "allow-once"
-
-
-def permission_summary(params: dict[str, Any]) -> str:
-    tool = _tool(params)
-    title = str(tool.get("title") or params.get("title") or "").strip()
-    command = ""
-    for raw in (tool.get("rawInput"), tool.get("input")):
-        if isinstance(raw, str) and raw.strip():
-            command = raw.strip()
-            break
-        if isinstance(raw, dict):
-            for key in ("command", "sql", "query"):
-                val = str(raw.get(key) or "").strip()
-                if val:
-                    command = val
-                    break
-        if command:
-            break
-    if title and command:
-        snippet = command.replace("\n", " ")[:160]
-        return f"{title}: {snippet}"
-    if title:
-        return title
-    if command:
-        return command.replace("\n", " ")[:200]
-    kind = str(tool.get("kind") or "").strip()
-    return kind or "Allow this action?"

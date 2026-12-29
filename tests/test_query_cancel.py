@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.database.database_connector import DatabaseConnector, OperationCancelled, QueryBusyError
-from src.database.block_connector_pool import BlockConnectorPool
 
 
 def test_request_cancel_sets_flag_only():
@@ -148,53 +147,6 @@ def test_execute_query_rejects_abandoned_connection():
 
     with pytest.raises(QueryBusyError, match="blocked after a query failed to cancel"):
         connector.execute_query("SELECT 1")
-
-
-def test_force_disconnect_disposes_engine():
-    connector = DatabaseConnector()
-    engine = MagicMock()
-    connector.engine = engine
-    connector._abandoned = True
-
-    connector.force_disconnect()
-
-    engine.dispose.assert_called_once()
-    assert connector.engine is None
-    assert connector._abandoned is False
-
-
-def test_block_connector_pool_does_not_reuse_abandoned_connector():
-    pool = BlockConnectorPool()
-    connector = MagicMock()
-    connector.is_connected.return_value = True
-    connector._abandoned = True
-    pool.register("block-1", "", "conn-1", connector)
-
-    assert pool.peek_connected("block-1", "", "conn-1") is None
-
-
-def test_block_connector_pool_reconnects_after_abandoned_connector():
-    pool = BlockConnectorPool()
-    abandoned = MagicMock()
-    abandoned.is_connected.return_value = True
-    abandoned._abandoned = True
-    replacement = MagicMock()
-    replacement.is_connected.return_value = True
-    pool.register("block-1", "", "conn-1", abandoned)
-
-    with patch(
-        "src.database.block_connector_pool.connect_connector_from_config",
-        return_value=replacement,
-    ) as connect:
-        result = pool.get(
-            "block-1",
-            "",
-            "conn-1",
-            {"db_type": "sqlite", "host": "", "port": 0, "database": ""},
-        )
-
-    assert result is replacement
-    connect.assert_called_once()
 
 
 def test_fetch_rows_chunked_raises_on_cancel_and_drops_rows():

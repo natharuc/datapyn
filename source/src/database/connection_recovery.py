@@ -88,7 +88,7 @@ def is_read_only_query(query, db_type=""):
         return False
     try:
         from sqlglot import parse, exp
-        from src.services.syntax_validator import _silence_sqlglot_warnings
+        from src.services.sqlglot_support import _silence_sqlglot_warnings
         dialect = {"sqlserver": "tsql", "postgresql": "postgres", "mariadb": "mysql"}.get(db_type, db_type or "tsql")
         with _silence_sqlglot_warnings():
             statements = [node for node in parse(query, read=dialect) if node is not None]

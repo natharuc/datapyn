@@ -7,17 +7,6 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 
-def empty_pynia_state() -> dict[str, Any]:
-    return {
-        "agent_id": None,
-        "acp_session_id": None,
-        "completion_session_id": None,
-        "locked": False,
-        "messages": [],
-        "acp_session_recreated": False,
-    }
-
-
 def _ready_event() -> threading.Event:
     event = threading.Event()
     event.set()
@@ -41,23 +30,6 @@ class TabChatState:
 
     def reset_activity(self) -> None:
         self.turn_activity = {"thinking": "", "tools": []}
-
-    def record_thinking(self, text: str) -> None:
-        from src.services.pynia.acp.activity import clip_thinking
-
-        if not self.turn_activity:
-            self.reset_activity()
-        self.turn_activity["thinking"] = clip_thinking(
-            self.turn_activity.get("thinking") or "", text or ""
-        )
-
-    def record_tool(self, card: dict[str, Any]) -> None:
-        from src.services.pynia.acp.activity import merge_activity_tool
-
-        if not self.turn_activity:
-            self.reset_activity()
-        tools = list(self.turn_activity.get("tools") or [])
-        self.turn_activity["tools"] = merge_activity_tool(tools, card)
 
     def consume_activity(self) -> Optional[dict[str, Any]]:
         activity = self.turn_activity or {}
@@ -98,6 +70,3 @@ class TabChatState:
         msg = {"role": role, "content": content, **extra}
         self.messages.append(msg)
         return msg
-
-    def can_change_agent(self) -> bool:
-        return not self.locked

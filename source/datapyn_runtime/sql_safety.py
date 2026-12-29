@@ -295,7 +295,7 @@ def analyze_sql(code, db_type=""):
     _validate(code)
     from sqlglot import Dialect
     from sqlglot.errors import ParseError, TokenError
-    from src.services.syntax_validator import _silence_sqlglot_warnings
+    from src.services.sqlglot_support import _silence_sqlglot_warnings
     from .sql_context import sql_statements, sql_code_mask
 
     name = _DIALECTS.get(str(db_type or "").lower(), str(db_type or "tsql").lower())

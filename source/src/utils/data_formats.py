@@ -1,3 +1,3 @@
-"""Storage format defaults shared by Qt and the isolated Python runtime."""
+"""Defaults of the storage formats."""
 
 PARQUET_COMPRESSION = "snappy"

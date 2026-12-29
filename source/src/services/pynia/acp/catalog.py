@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import os
 import shutil
 import sys
@@ -45,7 +44,6 @@ class AgentSpec:
     id: AgentId
     label: str
     color: str
-    icon_name: str
     launches: tuple[LaunchSpec, ...]
     install: InstallHint
     auth_method_id: Optional[str] = None
@@ -57,7 +55,6 @@ AGENTS: dict[AgentId, AgentSpec] = {
         id="claude",
         label="Claude",
         color="#D97757",
-        icon_name="claude.svg",
         launches=(
             LaunchSpec("claude-agent-acp", needs_node=True),
             LaunchSpec(
@@ -78,7 +75,6 @@ AGENTS: dict[AgentId, AgentSpec] = {
         id="cursor",
         label="Cursor",
         color="#888888",
-        icon_name="cursor.svg",
         launches=(
             LaunchSpec("agent", ("acp",)),
             LaunchSpec("cursor-agent", ("acp",)),
@@ -99,7 +95,6 @@ AGENTS: dict[AgentId, AgentSpec] = {
         id="copilot",
         label="GitHub Copilot",
         color="#9B59B6",
-        icon_name="copilot.svg",
         launches=(
             LaunchSpec("copilot", ("--acp", "--stdio")),
         ),
@@ -115,7 +110,6 @@ AGENTS: dict[AgentId, AgentSpec] = {
         id="codex",
         label="Codex",
         color="#10A37F",
-        icon_name="codex.svg",
         launches=(
             LaunchSpec("codex-acp", needs_node=True),
             LaunchSpec(
@@ -237,24 +231,11 @@ def resolve_launch(
     return None
 
 
-def resolve_global_launch(spec: AgentSpec) -> Optional[tuple[str, list[str]]]:
-    """Like resolve_launch, but ignore npx -y fallbacks (treat as not installed)."""
-    return resolve_launch(spec, allow_npx=False)
-
-
 def popen_argv(command: str, args: list[str]) -> list[str]:
     """Build an argv list that can start .cmd/.bat on Windows."""
     if sys.platform == "win32" and command.lower().endswith((".cmd", ".bat")):
         return ["cmd.exe", "/c", command, *args]
     return [command, *args]
-
-
-def agent_icons_dir() -> Path:
-    return Path(__file__).resolve().parents[3] / "assets" / "icons" / "agents"
-
-
-def icon_path(spec: AgentSpec) -> Path:
-    return agent_icons_dir() / spec.icon_name
 
 
 def probe_status(spec: AgentSpec) -> StatusKind:
@@ -282,15 +263,3 @@ def hidden_popen_kwargs() -> dict:
         startup.wShowWindow = subprocess.SW_HIDE
         kwargs["startupinfo"] = startup
     return kwargs
-
-
-def icon_data_uri(spec: AgentSpec) -> str:
-    """data: URL for the agent SVG (safe inside the chat WebView CSP)."""
-    path = icon_path(spec)
-    if not path.is_file():
-        return ""
-    try:
-        encoded = base64.standard_b64encode(path.read_bytes()).decode("ascii")
-    except OSError:
-        return ""
-    return f"data:image/svg+xml;base64,{encoded}"

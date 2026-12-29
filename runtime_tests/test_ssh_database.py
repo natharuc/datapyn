@@ -109,16 +109,6 @@ def test_disconnect_closes_ssh_even_if_engine_disposal_fails(fake_tunnel):
     assert tunnel.closed and connection.engine is None
 
 
-def test_force_disconnect_closes_tunnel_even_when_driver_cannot_dispose(fake_tunnel):
-    connection = module.DatabaseConnector()
-    connection.engine = MagicMock()
-    connection.engine.dispose.side_effect = RuntimeError("dispose failed")
-    tunnel = fake_tunnel({}, "db.example", 5432, trust_store=MagicMock())
-    connection._ssh_tunnel = tunnel
-    connection.force_disconnect()
-    assert tunnel.closed and connection.engine is None and not connection.is_connected()
-
-
 def test_admin_cancel_connection_keeps_ssh_options_and_never_uses_direct_helper(monkeypatch):
     parent = module.DatabaseConnector()
     config = {"db_type": "mysql", "host": "db.internal", "port": 3306, "database": "data",
@@ -129,7 +119,7 @@ def test_admin_cancel_connection_keeps_ssh_options_and_never_uses_direct_helper(
     factory = MagicMock(return_value=admin)
     direct = MagicMock(side_effect=AssertionError("Must never connect directly"))
     monkeypatch.setattr(module, "DatabaseConnector", factory)
-    monkeypatch.setattr("src.database.block_connector_pool.connect_connector_from_config", direct)
+    monkeypatch.setattr("src.database.connector_factory.connect_connector_from_config", direct)
     created, raw = parent._spawn_admin_connection()
     assert created is admin and raw is admin.engine.raw_connection.return_value
     admin.connect.assert_called_once_with(**config)

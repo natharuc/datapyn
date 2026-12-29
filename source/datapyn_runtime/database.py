@@ -628,7 +628,7 @@ class ConnectorPool:
                     or isinstance(connector_ssh, dict) and connector_ssh.get("enabled") or tunnel is not None)
         if not uses_ssh:
             return False
-        # force_disconnect clears the object as well as the engine. The saved
+        # disconnect clears the object as well as the engine. The saved
         # pool configuration still identifies it as an SSH connection.
         if tunnel is None or not tunnel.is_alive():
             return True

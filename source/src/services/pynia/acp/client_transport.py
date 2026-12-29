@@ -11,15 +11,12 @@ from typing import Any, Optional
 
 
 from .catalog import hidden_popen_kwargs, popen_argv
-from .protocol import set_config_option_params, set_model_params
 
 logger = logging.getLogger(__name__)
 
-PROTOCOL_VERSION = 1
-
 
 class EventHook:
-    """Small callback adapter; Qt wrappers retain their native signal fields."""
+    """Calls every listener of one event."""
     def __init__(self):
         self._callbacks = []
         self._lock = threading.RLock()
@@ -47,16 +44,11 @@ class EventHook:
 
 
 class AcpTransport:
-    """Agent Client Protocol v1 transport independent of any UI framework."""
+    """Agent Client Protocol v1 transport."""
 
-    def __init__(self, agent_id: str | None = None, parent=None):
-        # QObject's cooperative initializer reaches this base once without
-        # arguments; the Qt adapter then initializes the transport explicitly.
-        if agent_id is None:
-            return
+    def __init__(self, agent_id: str):
         for name in ("session_update", "permission_request", "rpc_error", "stderr_line", "process_exited", "initialized"):
-            if not hasattr(self, name):
-                setattr(self, name, EventHook())
+            setattr(self, name, EventHook())
         self.agent_id = agent_id
         self._proc: Optional[subprocess.Popen] = None
         self._reader: Optional[threading.Thread] = None
@@ -174,24 +166,6 @@ class AcpTransport:
     def authenticate(self, method_id: str) -> dict:
         return self.request("authenticate", {"methodId": method_id}, timeout=120.0)
 
-    def session_new(self, cwd: str, mcp_servers: list[dict] | None = None) -> str:
-        from .service import AcpSessionService
-
-        session_id, _cfg = AcpSessionService().open_session(self, cwd, mcp_servers)
-        return session_id
-
-    def session_load(self, session_id: str, cwd: str, mcp_servers: list[dict] | None = None) -> Any:
-        result = self.request(
-            "session/load",
-            {"sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers or []},
-            timeout=60.0,
-        )
-        from .session_config import merge_config_snapshot
-
-        if isinstance(result, dict):
-            self.last_session_info = merge_config_snapshot(self.last_session_info, result)
-        return result
-
     def session_resume(self, session_id: str, cwd: str, mcp_servers: list[dict] | None = None) -> Any:
         result = self.request(
             "session/resume",
@@ -204,60 +178,8 @@ class AcpTransport:
             self.last_session_info = merge_config_snapshot(self.last_session_info, result)
         return result
 
-    def session_prompt(
-        self,
-        session_id: str,
-        text: str = "",
-        timeout: float = 300.0,
-        prompt: list | None = None,
-    ) -> dict:
-        blocks = prompt if prompt else [{"type": "text", "text": text}]
-        return self.request(
-            "session/prompt",
-            {
-                "sessionId": session_id,
-                "prompt": blocks,
-            },
-            timeout=timeout,
-        )
-
-    def session_set_config_option(self, session_id: str, config_id: str, value: str) -> dict:
-        result = self.request(
-            "session/set_config_option",
-            set_config_option_params(session_id, config_id, value),
-            timeout=15.0,
-        )
-        from .session_config import merge_config_snapshot
-
-        if isinstance(result, dict):
-            self.last_session_info = merge_config_snapshot(self.last_session_info, result)
-            return result
-        return {}
-
-    def session_set_model(self, session_id: str, model_id: str) -> dict:
-        result = self.request(
-            "session/set_model",
-            set_model_params(session_id, model_id),
-            timeout=15.0,
-        )
-        from .session_config import merge_config_snapshot
-
-        if isinstance(result, dict):
-            self.last_session_info = merge_config_snapshot(self.last_session_info, result)
-            return result
-        return {}
-
     def session_cancel(self, session_id: str) -> None:
         self.notify("session/cancel", {"sessionId": session_id})
-
-    def session_close(self, session_id: str) -> None:
-        caps = self.agent_capabilities.get("sessionCapabilities") or {}
-        if "close" not in caps and not self.agent_capabilities.get("closeSession"):
-            return
-        try:
-            self.request("session/close", {"sessionId": session_id}, timeout=10.0)
-        except Exception as exc:
-            logger.debug("session/close ignored: %s", exc)
 
     def _begin(self, method: str, params: dict) -> tuple[int, threading.Event, dict]:
         event = threading.Event()

@@ -1,12 +1,16 @@
 from datetime import date
 
 from src.utils.sql_parameter_service import (
-    extract_sql_parameter_names,
+    extract_sql_parameter_tokens,
     merge_parameter_definitions,
     prepare_generic_sql,
     prepare_sqlserver_batch,
     validate_and_convert_parameters,
 )
+
+
+def _names(text):
+    return [token.name for token in extract_sql_parameter_tokens(text)]
 
 
 def _param(name, value="123", sql_type="integer", input_kind="value", options=None, default_value=""):
@@ -27,7 +31,7 @@ def _param(name, value="123", sql_type="integer", input_kind="value", options=No
 class TestSqlParameterParser:
     def test_detects_unique_parameters_in_order(self):
         sql = "select * from pessoa where id = @pessoaId and loja = @lojaId or id = @pessoaId"
-        assert extract_sql_parameter_names(sql) == ["pessoaId", "lojaId"]
+        assert _names(sql) == ["pessoaId", "lojaId"]
 
     def test_ignores_strings_comments_and_system_variables(self):
         sql = """
@@ -36,7 +40,7 @@ class TestSqlParameterParser:
         /* and x = @blockComment */
         from pessoa where id = @id
         """
-        assert extract_sql_parameter_names(sql) == ["id"]
+        assert _names(sql) == ["id"]
 
     def test_merge_preserves_existing_configuration(self):
         existing = [_param("id", value="42", sql_type="integer")]

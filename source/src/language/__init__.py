@@ -1,14 +1,12 @@
 """
-Internationalization (i18n) module for DataPyn.
+Texts of the Python side, in English and Portuguese.
 
-Provides a simple JSON-based translation system with hierarchical keys.
-Language files are stored as JSON in src/language/ (e.g., en-US.json, pt-BR.json).
+The JSON files of this folder keep them under hierarchical keys. The interface also
+reads these files, in desktop/src/i18n.ts.
 
 Usage:
     from src.language import S
-    label.setText(S.menu.file)              # returns "&File" or "&Arquivo"
-    status.setText(S.status.ready)          # returns "Ready" or "Pronto"
-    msg = S.status.connected_to.format(name="MyDB")  # format strings
+    S.sql_parameters.error_missing_value.format(name="cliente")
 """
 
 import json
@@ -113,39 +111,6 @@ class _Strings:
     @property
     def language_code(self) -> str:
         return self._language_code
-
-    @property
-    def language_name(self) -> str:
-        meta = self._data.get("meta", {})
-        return meta.get("name", self._language_code)
-
-
-def get_available_languages() -> list[dict]:
-    """
-    Scan the language directory for available language JSON files.
-    Returns a list of dicts with 'code' and 'name' keys.
-    """
-    lang_dir = os.path.dirname(os.path.abspath(__file__))
-    languages = []
-    for filename in sorted(os.listdir(lang_dir)):
-        if filename.endswith(".json"):
-            filepath = os.path.join(lang_dir, filename)
-            try:
-                with open(filepath, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                meta = data.get("meta", {})
-                languages.append({
-                    "code": meta.get("code", filename.replace(".json", "")),
-                    "name": meta.get("name", filename.replace(".json", "")),
-                })
-            except (json.JSONDecodeError, OSError):
-                continue
-    return languages
-
-
-def init_language(language_code: str = "en-US") -> None:
-    """Initialize the global language system. Call before creating any UI."""
-    S.init(language_code)
 
 
 # Global singleton instance - import this everywhere

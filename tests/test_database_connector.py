@@ -147,38 +147,6 @@ class TestDatabaseConnectorConnectionString:
         assert connect_args["client_encoding"] == "WIN1252"
         assert "search_path=public" in str(connect_args.get("options") or "")
 
-    def test_postgresql_undefined_table_mixed_case_gets_identifier_hint(self):
-        """Erro de tabela inexistente com CamelCase deve explicar aspas no PostgreSQL."""
-        from src.database.database_connector import _format_sql_error_for_user
-
-        error = RuntimeError('(psycopg2.errors.UndefinedTable) ERRO:  relação "xmlpackages" não existe')
-
-        message = _format_sql_error_for_user(error, "postgresql", "SELECT * FROM XmlPackages")
-
-        assert "xmlpackages" in message
-        assert "XmlPackages" in message
-        assert 'public."XmlPackages"' in message
-
-    def test_postgresql_undefined_table_lowercase_does_not_get_case_hint(self):
-        """Tabela lowercase ausente nao deve sugerir problema de CamelCase."""
-        from src.database.database_connector import _format_sql_error_for_user
-
-        error = RuntimeError('relation "xmlpackages" does not exist')
-
-        message = _format_sql_error_for_user(error, "postgresql", "SELECT * FROM xmlpackages")
-
-        assert message == 'relation "xmlpackages" does not exist'
-
-    def test_non_postgresql_undefined_table_does_not_get_postgres_hint(self):
-        """Hints de case-sensitive sao especificos do PostgreSQL."""
-        from src.database.database_connector import _format_sql_error_for_user
-
-        error = RuntimeError('relation "xmlpackages" does not exist')
-
-        message = _format_sql_error_for_user(error, "mysql", "SELECT * FROM XmlPackages")
-
-        assert message == 'relation "xmlpackages" does not exist'
-
     def test_connect_postgresql_retries_with_win1252_after_utf8_decode_error(self):
         """Falha de decode no startup do PostgreSQL deve tentar encoding Windows comum."""
         from src.database.database_connector import DatabaseConnector

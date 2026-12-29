@@ -65,15 +65,14 @@ def test_merge_activity_tool_updates_status_not_title():
     assert tools == [{"id": "call-1", "title": "datapyn_query", "status": "completed"}]
 
 
-def test_tab_state_records_and_consumes_activity():
+def test_tab_state_hands_over_the_activity_once():
     state = TabChatState(tab_id="t1")
-    state.record_thinking("hmm ")
-    state.record_thinking("yes")
-    state.record_tool({"id": "a", "title": "datapyn_edit", "status": "running"})
-    state.record_tool({"id": "a", "status": "completed"})
-    activity = state.consume_activity()
-    assert activity["thinking"] == "hmm yes"
-    assert activity["tools"] == [
-        {"id": "a", "title": "datapyn_edit", "status": "completed"}
-    ]
+    state.reset_activity()
+    state.turn_activity["thinking"] = "hmm yes "
+    merge_activity_tool(state.turn_activity["tools"], {"id": "a", "title": "datapyn_edit", "status": "running"})
+    merge_activity_tool(state.turn_activity["tools"], {"id": "a", "status": "completed"})
+    assert state.consume_activity() == {
+        "thinking": "hmm yes",
+        "tools": [{"id": "a", "title": "datapyn_edit", "status": "completed"}],
+    }
     assert state.consume_activity() is None

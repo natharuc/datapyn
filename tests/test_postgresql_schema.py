@@ -33,7 +33,7 @@ def test_postgresql_change_database_keeps_real_database():
 
 
 def test_connect_connector_from_config_postgresql_uses_real_db_and_schema():
-    from src.database.block_connector_pool import connect_connector_from_config
+    from src.database.connector_factory import connect_connector_from_config
 
     connector = MagicMock()
     connector.is_connected.return_value = True
@@ -48,7 +48,7 @@ def test_connect_connector_from_config_postgresql_uses_real_db_and_schema():
     }
 
     with patch(
-        "src.database.block_connector_pool.DatabaseConnector", return_value=connector
+        "src.database.connector_factory.DatabaseConnector", return_value=connector
     ):
         connect_connector_from_config(
             config,
@@ -75,18 +75,6 @@ def test_postgresql_change_database_ignores_real_database_name():
     assert connector.change_database("azdo_metrics") is True
     assert connector.connection_params["postgresql_schema"] == "public"
     connector.engine.connect.assert_not_called()
-
-
-def test_get_connector_switch_chip_value_postgresql_is_schema():
-    from src.database.database_connector import get_connector_switch_chip_value
-
-    connector = MagicMock()
-    connector.db_type = "postgresql"
-    connector.get_current_schema.return_value = "metrics"
-    connector.get_current_database_context.return_value = "azdo_metrics"
-    connector.get_current_database.return_value = "azdo_metrics"
-
-    assert get_connector_switch_chip_value(connector) == "metrics"
 
 
 def test_postgresql_search_path_sql_quotes_ident():

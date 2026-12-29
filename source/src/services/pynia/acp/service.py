@@ -155,7 +155,3 @@ class AcpSessionService:
 
     def cancel(self, client: AcpClient, session_id: str) -> None:
         client.notify("session/cancel", {"sessionId": session_id})
-
-
-def get_acp_service() -> AcpSessionService:
-    return AcpSessionService()

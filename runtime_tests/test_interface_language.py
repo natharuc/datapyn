@@ -23,7 +23,7 @@ MISSING = {
 
 @pytest.fixture
 def without_language(monkeypatch):
-    """Reproduce a runtime process, which never calls init_language."""
+    """Reproduce a runtime process before it knows the language."""
     monkeypatch.setattr(S, "_initialized", False)
     monkeypatch.setattr(S, "_language_code", "en-US")
     monkeypatch.setattr(S, "_data", {})

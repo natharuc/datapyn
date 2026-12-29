@@ -266,11 +266,6 @@ def extract_sql_parameter_tokens(sql: str) -> list[SqlParameterToken]:
     return tokens
 
 
-def extract_sql_parameter_names(sql: str) -> list[str]:
-    """Return visible parameter names in first-seen order."""
-    return [token.name for token in extract_sql_parameter_tokens(sql)]
-
-
 def _scan_shared_parameters(
     text: str,
     replacer: Callable[[str, str, int, int], str] | None = None,
@@ -342,11 +337,6 @@ def extract_shared_parameter_tokens(text: str) -> list[SqlParameterToken]:
     """Return unique shared parameter tokens in first-seen order."""
     tokens, _ = _scan_shared_parameters(text)
     return tokens
-
-
-def extract_shared_parameter_names(text: str) -> list[str]:
-    """Return shared parameter names in first-seen order."""
-    return [token.name for token in extract_shared_parameter_tokens(text)]
 
 
 def extract_shared_parameter_tokens_from_codes(codes: list[str] | None) -> list[SqlParameterToken]:
@@ -552,24 +542,6 @@ def filter_parameters_for_query(query: str, parameters: list[dict[str, Any]] | N
     return filtered
 
 
-def filter_shared_parameters_for_code(code: str, parameters: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Return shared parameter definitions present in arbitrary block code."""
-    token_ids = [token.id for token in extract_shared_parameter_tokens(code)]
-    by_id = {
-        normalize_parameter_definition(item)["id"]: normalize_parameter_definition(item)
-        for item in (parameters or [])
-        if is_shared_parameter_id(normalize_parameter_definition(item).get("id", ""))
-    }
-    filtered = []
-    for order, pid in enumerate(token_ids):
-        item = by_id.get(pid)
-        if item:
-            item = dict(item)
-            item["order"] = order
-            filtered.append(item)
-    return filtered
-
-
 def _is_empty_value(value: Any) -> bool:
     if value is None:
         return True
@@ -667,10 +639,6 @@ def _convert_scalar_value(value: Any, sql_type: str) -> Any:
 def parameter_is_multi(parameter: dict[str, Any]) -> bool:
     normalized = normalize_parameter_definition(parameter)
     return normalized.get("input_kind") == "multi_choice" or bool(normalized.get("multi_select"))
-
-
-def _default_value_for_sql_type(sql_type: str) -> str:
-    return ""
 
 
 def _normalize_default_value(value: Any, sql_type: str) -> Any:
@@ -918,13 +886,6 @@ def validate_and_convert_parameters(
         converted.append(normalized)
 
     return converted, errors
-
-
-def _definition_map(parameters: list[dict[str, Any]] | None) -> dict[str, dict[str, Any]]:
-    converted, errors = validate_and_convert_parameters(" ".join(f"@{normalize_parameter_definition(p)['name']}" for p in (parameters or [])), parameters)
-    if errors:
-        raise SqlParameterError("; ".join(errors))
-    return {item["id"]: item for item in converted}
 
 
 def _has_in_context(query: str, token_name: str, *, shared: bool = False) -> bool:

@@ -405,7 +405,7 @@ def _sql_message(description, locale):
 def _load_sql_parser():
     """The first import alone takes longer than the analysis budget, so it happens before the clock starts."""
     from sqlglot.dialects import Dialect  # noqa: F401
-    from src.services.syntax_validator import _silence_sqlglot_warnings  # noqa: F401
+    from src.services.sqlglot_support import _silence_sqlglot_warnings  # noqa: F401
     from .sql_schema_diagnostics import SchemaWarnings  # noqa: F401
 
 
@@ -413,7 +413,7 @@ def _sql(code, document, params, context, expired):
     from sqlglot import exp
     from sqlglot.dialects import Dialect
     from sqlglot.errors import ParseError, TokenError
-    from src.services.syntax_validator import _silence_sqlglot_warnings
+    from src.services.sqlglot_support import _silence_sqlglot_warnings
     from .sql_schema_diagnostics import SchemaWarnings
 
     locale = params.get("locale")

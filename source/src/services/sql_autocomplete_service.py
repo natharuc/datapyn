@@ -127,19 +127,6 @@ _RE_CROSS_DB_TABLE = re.compile(
 CURSOR_PLACEHOLDER = "__datapyn_cursor__"
 DEFAULT_SCHEMA_PRIORITY = ("dbo", "public")
 
-# Regex for alias detection in FROM/JOIN clauses
-# Matches: table_name AS alias, table_name alias (not a keyword)
-_RE_FROM_ITEM = re.compile(
-    r"(?:FROM|JOIN)\s+"
-    r"(?:(\[?\w+\]?)\.)?(\[?\w+\]?)"    # optional schema.table
-    r"(?:\s+(?:AS\s+)?(\w+))?"           # optional alias
-    r"(?:\s*,\s*"                         # or comma-separated
-    r"(?:(\[?\w+\]?)\.)?(\[?\w+\]?)"     # schema.table2
-    r"(?:\s+(?:AS\s+)?(\w+))?"           # optional alias2
-    r")*",
-    re.IGNORECASE,
-)
-
 # More flexible alias parsing: each source item individually
 # NOTE: alias group uses [ \t] instead of \s to avoid consuming newlines
 # which could steal the FROM/JOIN keyword of the next clause.
@@ -150,178 +137,6 @@ _RE_TABLE_REF = re.compile(
     r"(?:[ \t]+(?:AS[ \t]+)?(\w+))?",
     re.IGNORECASE,
 )
-
-
-class SqlContextParser:
-    """
-    Advanced SQL parser using sqlglot for:
-    - CTE extraction (WITH clauses)
-    - Subquery alias tracking
-    - Complex alias resolution
-    """
-
-    def __init__(self):
-        self._ctes: Dict[str, List[str]] = {}  # CTE name -> column names
-        self._aliases: Dict[str, str] = {}     # alias -> real table name
-        self._subquery_aliases: Dict[str, List[str]] = {}  # subquery alias -> column names
-
-    def parse(self, sql: str, schema_columns: Dict[str, List] = None) -> Dict[str, str]:
-        """
-        Parse SQL and build comprehensive alias mapping.
-
-        Args:
-            sql: The SQL query text
-            schema_columns: Dict of table_name -> list of columns from schema
-
-        Returns:
-            Dict mapping alias/CTE names (lowercase) -> real table name or '__cte__' or '__subquery__'
-        """
-        self._ctes = {}
-        self._aliases = {}
-        self._subquery_aliases = {}
-        schema_columns = schema_columns or {}
-
-        if not HAS_SQLGLOT:
-            return self._fallback_parse(sql)
-
-        from src.services.syntax_validator import is_large_sql_document, _silence_sqlglot_warnings
-
-        if is_large_sql_document(sql or ""):
-            return self._fallback_parse(sql)
-
-        try:
-            # Parse SQL - try multiple dialects for best coverage
-            parsed = None
-            for dialect in [None, "tsql", "mysql", "postgres"]:
-                try:
-                    with _silence_sqlglot_warnings():
-                        parsed = sqlglot.parse(sql, dialect=dialect)
-                    if parsed:
-                        break
-                except Exception:
-                    continue
-
-            if not parsed:
-                return self._fallback_parse(sql)
-
-            for statement in parsed:
-                if statement:
-                    self._extract_from_statement(statement, schema_columns)
-
-        except Exception as e:
-            logger.debug(f"sqlglot parse error: {e}, falling back to regex")
-            return self._fallback_parse(sql)
-
-        # Build combined alias map
-        result = {}
-        for alias, table in self._aliases.items():
-            result[alias.lower()] = table
-        for cte_name in self._ctes:
-            result[cte_name.lower()] = "__cte__"
-        for subq_alias in self._subquery_aliases:
-            result[subq_alias.lower()] = "__subquery__"
-
-        return result
-
-    def get_cte_columns(self, cte_name: str) -> List[str]:
-        """Get columns defined in a CTE."""
-        return self._ctes.get(cte_name.lower(), [])
-
-    def get_subquery_columns(self, alias: str) -> List[str]:
-        """Get columns from a subquery alias."""
-        return self._subquery_aliases.get(alias.lower(), [])
-
-    def _extract_from_statement(self, statement, schema_columns: Dict[str, List]) -> None:
-        """Extract CTEs, aliases, and subqueries from a parsed statement."""
-        if not HAS_SQLGLOT:
-            return
-
-        # Extract CTEs
-        for cte in statement.find_all(exp.CTE):
-            cte_name = cte.alias
-            if cte_name:
-                # Get columns from CTE definition
-                cte_cols = self._extract_select_columns(cte.this)
-                self._ctes[cte_name.lower()] = cte_cols
-
-        # Extract table aliases from FROM and JOIN
-        for table in statement.find_all(exp.Table):
-            table_name = table.name
-            alias = table.alias
-            if alias:
-                self._aliases[alias.lower()] = table_name
-            # Also map table name to itself
-            self._aliases[table_name.lower()] = table_name
-
-        # Extract subquery aliases
-        for subquery in statement.find_all(exp.Subquery):
-            alias = subquery.alias
-            if alias:
-                # Get columns from subquery SELECT
-                inner_cols = self._extract_select_columns(subquery.this)
-                self._subquery_aliases[alias.lower()] = inner_cols
-
-    def _extract_select_columns(self, select_node) -> List[str]:
-        """Extract column names from a SELECT statement."""
-        columns = []
-        if not HAS_SQLGLOT or not select_node:
-            return columns
-
-        try:
-            # Look for SELECT expressions
-            if hasattr(select_node, "expressions"):
-                for expr in select_node.expressions:
-                    col_name = None
-                    # Check for alias first
-                    if hasattr(expr, "alias") and expr.alias:
-                        col_name = expr.alias
-                    elif isinstance(expr, exp.Column):
-                        col_name = expr.name
-                    elif isinstance(expr, exp.Star):
-                        # SELECT * - we can't know columns without schema
-                        continue
-                    elif hasattr(expr, "name"):
-                        col_name = expr.name
-
-                    if col_name and col_name not in columns:
-                        columns.append(col_name)
-        except Exception as e:
-            logger.debug(f"Error extracting columns: {e}")
-
-        return columns
-
-    def _fallback_parse(self, sql: str) -> Dict[str, str]:
-        """Fallback to regex-based parsing when sqlglot fails."""
-        result = {}
-
-        # Use existing regex pattern for basic alias detection
-        for match in _RE_TABLE_REF.finditer(sql):
-            parts = SqlAutoCompleteService._split_identifier_parts(match.group(1) or "")
-            table = parts[-1] if parts else ""
-            alias = match.group(2)
-
-            if table:
-                table_clean = table.strip("[]`\"")
-                full_table = ".".join(parts)
-                if alias:
-                    alias_clean = alias.strip("[]")
-                    if alias_clean.upper() not in {kw.upper() for kw in SQL_KEYWORDS}:
-                        result[alias_clean.lower()] = full_table
-                result[table_clean.lower()] = full_table
-                if full_table.lower() != table_clean.lower():
-                    result[full_table.lower()] = full_table
-
-        # Basic CTE detection with regex
-        cte_pattern = re.compile(
-            r"WITH\s+(\w+)\s+(?:\([^)]*\)\s+)?AS\s*\(",
-            re.IGNORECASE
-        )
-        for match in cte_pattern.finditer(sql):
-            cte_name = match.group(1)
-            result[cte_name.lower()] = "__cte__"
-            self._ctes[cte_name.lower()] = []  # Can't extract columns without full parse
-
-        return result
 
 
 @dataclass
@@ -364,13 +179,9 @@ class SqlAutoCompleteService:
         self._schema_db_type = str(self._schema.get("db_type", "") or "").lower()
         self._rebuild_schema_index()
 
-    def get_schema(self) -> dict:
-        """Return current schema dict."""
-        return self._schema
-
     def get_completions(self, text: str, cursor_line: int, cursor_col: int) -> List[Tuple[str, str, str]]:
         """Get contextual completions at the cursor position."""
-        from src.services.syntax_validator import is_large_sql_document
+        from src.services.sqlglot_support import is_large_sql_document
 
         # Large migration scripts: skip sqlglot script-state analysis entirely.
         if is_large_sql_document(text or ""):
@@ -777,7 +588,7 @@ class SqlAutoCompleteService:
         if len(sql) > 80_000:
             return None
 
-        from src.services.syntax_validator import _silence_sqlglot_warnings
+        from src.services.sqlglot_support import _silence_sqlglot_warnings
 
         for dialect in self._preferred_dialects():
             try:
@@ -1280,7 +1091,7 @@ class SqlAutoCompleteService:
         if not previous_sql.strip():
             return state
 
-        from src.services.syntax_validator import is_large_sql_document
+        from src.services.sqlglot_support import is_large_sql_document
 
         # Growing previous_sql on huge scripts is O(n) parses — bail out.
         if is_large_sql_document(previous_sql) or previous_sql.count(";") > 200:
@@ -1728,30 +1539,6 @@ class SqlAutoCompleteService:
             self._schema.get("catalog_schemas") or {},
         )
 
-    def missing_databricks_namespace(self, text: str, line: int, column: int) -> Optional[Tuple[str, str]]:
-        """Return (catalog, schema) when cache cannot satisfy a 3-level dot completion."""
-        if self._schema_db_type != "databricks":
-            return None
-        before = self._text_before_cursor(text, line, column)
-        match = _RE_DOT_CONTEXT.search((before or "").rstrip())
-        if not match:
-            return None
-        prefix = match.group(1) or ""
-        parts = self._split_identifier_parts(prefix)
-        if len(parts) == 1:
-            catalog = parts[0]
-            if self._is_known_catalog(catalog) and not self._databricks_namespace_completions(prefix):
-                return (catalog, "")
-            return None
-        if len(parts) == 2:
-            catalog, schema_name = parts[0], parts[1]
-            if not self._is_known_catalog(catalog):
-                return None
-            if self._databricks_namespace_completions(prefix):
-                return None
-            return (catalog, schema_name)
-        return None
-
     def _schema_table_completions(
         self,
         schema_name: str,
@@ -2055,74 +1842,3 @@ class SqlAutoCompleteService:
         """Return database name completions."""
         databases = self._schema.get("databases", [])
         return [(db, CAT_DATABASE, "") for db in databases]
-
-    def _extract_tables_from_query(self, text: str) -> List[str]:
-        """Extract visible table-like names from the current statement."""
-        aliases = self._resolve_aliases(text)
-        table_names = []
-        for target in aliases.values():
-            if target in {"__cte__", "__subquery__"}:
-                continue
-            if target not in table_names:
-                table_names.append(target)
-        return table_names
-
-    def _columns_of(self, table_name: str) -> List[Tuple[str, str, str]]:
-        """Return columns of a specific table or temp relation."""
-        relation = None
-        entry = self._find_schema_entry(table_name)
-        if entry is not None:
-            relation = self._make_relation(
-                entry["detail"],
-                entry.get("columns", []),
-                "table",
-                f'{entry["type"]} - {entry["detail"]}',
-                preferred_qualifier=table_name,
-            )
-
-        if relation is None:
-            return []
-
-        return [
-            (str(column.get("name", "") or ""), CAT_COLUMN, str(column.get("display_type") or column.get("type") or ""))
-            for column in relation.get("columns", [])
-            if column.get("name")
-        ]
-
-    def _resolve_aliases(self, text: str) -> Dict[str, str]:
-        """Parse SQL and build alias mappings for tables, CTEs and subqueries."""
-        result: Dict[str, str] = {}
-
-        for statement in self._split_sql_statements(text):
-            parsed = self._parse_statement(statement)
-            if parsed is None or not HAS_SQLGLOT:
-                continue
-
-            scopes = list(traverse_scope(parsed))
-            for scope in scopes:
-                cte_names = {
-                    self._normalize_name(cte.alias)
-                    for cte in getattr(scope, "ctes", [])
-                    if getattr(cte, "alias", "")
-                }
-                for cte_name in cte_names:
-                    result[cte_name] = "__cte__"
-
-                for alias_name, selected in getattr(scope, "selected_sources", {}).items():
-                    source_expression, source_object = selected
-                    normalized_alias = self._normalize_name(alias_name)
-                    if isinstance(source_object, exp.Table):
-                        bare_name = self._table_identifier_from_expression(source_object) or source_object.name
-                        if bare_name:
-                            result[normalized_alias] = bare_name
-                            if source_object.name:
-                                result[self._normalize_name(source_object.name)] = source_object.name
-                    elif hasattr(source_object, "expression"):
-                        source_name = ""
-                        if isinstance(source_expression, exp.Table):
-                            source_name = source_expression.name
-                        result[normalized_alias] = "__cte__" if self._normalize_name(source_name) in cte_names else "__subquery__"
-
-        if result:
-            return result
-        return self._fallback_resolve_aliases(text)

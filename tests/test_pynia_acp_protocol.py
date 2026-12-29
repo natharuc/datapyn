@@ -26,9 +26,6 @@ def test_claude_payload_shows_llm_hides_reasoning():
     assert {item["value"] for item in cfg.model["values"]} == {"sonnet", "opus"}
     assert cfg.model["current"] == "sonnet"
     assert cfg.reasoning["hidden"] is True
-    selectors = cfg.to_selectors()
-    assert all(item["value"] != "bypassPermissions" for item in selectors["model"]["values"])
-    assert all(item["value"] != "default" for item in selectors["model"]["values"])
 
 
 def test_claude_models_field_alone():
@@ -74,7 +71,7 @@ def test_merge_keeps_lists_when_set_returns_current_only():
 
 
 def test_prompt_has_where_why_and_tools():
-    from src.services.pynia.acp.turn_context import format_acp_prompt, format_acp_prompt_parts
+    from src.services.pynia.acp.turn_context import format_acp_prompt_parts
 
     ctx = {
         "tab_id": "tab-9",
@@ -91,6 +88,3 @@ def test_prompt_has_where_why_and_tools():
     assert "sales" in parts[1]["text"]
     assert "datapyn_chart" in parts[2]["text"]
     assert "datapyn_run" in parts[2]["text"]
-    text = format_acp_prompt("cria um grafico", ctx)
-    assert "WHERE YOU ARE" in text or "CURRENT TAB JSON" in text
-    assert "datapyn_chart" in text

@@ -24,7 +24,7 @@ from src.utils.sql_parameter_service import (
     prepare_sqlserver_batch,
 )
 from src.language import S
-from src.database.namespace import format_context, parse_context
+from src.database.namespace import parse_context
 from src.database.connection_recovery import ConnectionLostError, classify_connection_error, is_read_only_query
 from src.database.query_stream_exporter import (
     ExportFormat,
@@ -60,16 +60,15 @@ _WITHOUT_ROW_COUNT = frozenset("""SET USE DECLARE PRINT RAISERROR THROW WAITFOR 
     CREATE ALTER DROP TRUNCATE GRANT REVOKE DENY BACKUP RESTORE DBCC CHECKPOINT RECONFIGURE KILL
     OPEN CLOSE DEALLOCATE""".split())
 
-# Fetch rows from DB cursors in bounded chunks.
-# the GIL for the whole result set, starving the Qt UI thread even though the
-# query runs in a worker thread. Chunking adds explicit yield points so the
-# UI keeps painting while large results stream into memory.
+# Fetch rows from DB cursors in bounded chunks. A single fetchall() holds the GIL
+# for the whole result set, and the threads that answer the app, such as the one
+# that cancels a query, would wait for it.
 FETCH_CHUNK_ROWS = 5_000
 DATAFRAME_BUILD_CHUNK_ROWS = 25_000
 
 
 def _gil_yield() -> None:
-    """Give the UI thread a chance to run between CPU-heavy chunks."""
+    """Give the other threads a chance to run between CPU-heavy chunks."""
     time.sleep(0.001)
 
 
@@ -103,8 +102,8 @@ def fetch_rows_chunked(
 def records_to_dataframe(rows: list, columns: list) -> pd.DataFrame:
     """Build a DataFrame from DBAPI rows without monopolizing the GIL.
 
-    Large object-row conversions in a single from_records call freeze the UI
-    thread; building in slices keeps each GIL-held stretch short.
+    A single from_records call over many rows stops the other threads; building
+    in slices keeps each GIL-held stretch short.
     """
     if not rows:
         return pd.DataFrame(columns=columns)
@@ -153,45 +152,6 @@ def _is_direct_unicode_decode_error(error: BaseException) -> bool:
         return True
     text_value = _safe_exception_text(error).lower()
     return "codec can't decode byte" in text_value and ("utf-8" in text_value or "utf8" in text_value)
-
-
-def _format_sql_error_for_user(error: BaseException, db_type: str = "", query: str = "") -> str:
-    error_text = _safe_exception_text(error)
-    if str(db_type or "").lower() == "postgresql" and _is_postgresql_undefined_relation_error(error_text):
-        hint = _postgresql_identifier_case_hint(query)
-        if hint and hint not in error_text:
-            return f"{error_text}\n\n{hint}"
-    return error_text
-
-
-def _is_postgresql_undefined_relation_error(error_text: str) -> bool:
-    lowered = (error_text or "").lower()
-    return (
-        "undefinedtable" in lowered
-        or "relation" in lowered and "does not exist" in lowered
-        or "relação" in lowered and "não existe" in lowered
-        or "relacao" in lowered and "nao existe" in lowered
-    )
-
-
-def _postgresql_identifier_case_hint(query: str) -> str:
-    import re
-
-    quoted_identifiers = set(re.findall(r'"([^"]+)"', query or ""))
-    candidates = re.findall(
-        r"\b(?:FROM|JOIN|UPDATE|INTO|TABLE)\s+([A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?)",
-        query or "",
-        flags=re.IGNORECASE,
-    )
-    has_mixed_case_identifier = any(
-        any(char.isupper() for char in part)
-        for candidate in candidates
-        for part in candidate.split(".")
-        if part not in quoted_identifiers
-    )
-    if not has_mixed_case_identifier:
-        return ""
-    return S.workers.postgres_identifier_case_hint
 
 
 SQLSERVER_AUTH_SQL_PASSWORD = "sql_password"
@@ -398,53 +358,6 @@ def _prepare_sqlserver_mfa_credential(host: str, login_hint: str = "", tenant_id
         )
 
     return credential
-
-
-def _build_databricks_context_name(catalog: str, schema: str) -> str:
-    return format_context(catalog, schema)
-
-
-def get_connector_database_context(connector) -> str:
-    """Return the current database context from a connector or compatible mock."""
-    if connector is None:
-        return ""
-
-    get_context = getattr(connector, "get_current_database_context", None)
-    if callable(get_context):
-        try:
-            value = str(get_context() or "")
-        except Exception:
-            value = ""
-        if value:
-            return value
-
-    get_database = getattr(connector, "get_current_database", None)
-    if callable(get_database):
-        try:
-            return str(get_database() or "")
-        except Exception:
-            return ""
-
-    return ""
-
-
-def get_connector_switch_chip_value(connector) -> str:
-    """Value shown on the SQL-block switch chip.
-
-    PostgreSQL: schema (search_path). Other engines: database/catalog context.
-    """
-    if connector is None:
-        return ""
-    db_type = str(getattr(connector, "db_type", "") or "").lower()
-    if db_type == "postgresql":
-        getter = getattr(connector, "get_current_schema", None)
-        if callable(getter):
-            try:
-                return str(getter() or "").strip() or "public"
-            except Exception:
-                return "public"
-        return "public"
-    return get_connector_database_context(connector)
 
 
 def _get_oauth_cache_dir() -> Path:
@@ -1137,10 +1050,6 @@ class DatabaseConnector:
         # Strip whitespace and filter empty batches
         return [b.strip() for b in batches if b.strip()]
 
-    def is_query_busy(self) -> bool:
-        """True while a worker thread holds the per-connection query lock."""
-        return self._query_lock.locked()
-
     def get_connection_recovery_state(self):
         """Small cached status; never issue SQL from an idle/metadata observer."""
         if not (self._connection_lost or self._manual_connection_lost):
@@ -1741,69 +1650,6 @@ class DatabaseConnector:
             self._query_owner = None
             self._query_lock.release()
 
-    def _estimate_databricks_row_count(
-        self,
-        query: str,
-        parameters: Optional[List[Dict[str, Any]]],
-        is_cancelled: Optional[Any] = None,
-    ) -> Optional[int]:
-        """Best-effort COUNT(*) over the user query. None if not countable.
-
-        Sets ``_active_cursor`` so interrupt/cancel can stop a long warehouse COUNT.
-        """
-        if is_cancelled and is_cancelled():
-            return None
-        stmts = self._split_sql_statements(query)
-        if len(stmts) != 1:
-            return None
-        stmt = stmts[0].strip().rstrip(";").strip()
-        if not stmt:
-            return None
-        head = self._statement_head(stmt).upper()
-        if not (head.startswith("SELECT") or head.startswith("WITH")):
-            return None
-        count_sql = f"SELECT COUNT(*) AS __dp_count FROM ({stmt}) AS __dp_count_sub"
-        raw = None
-        cur = None
-        prev_raw = getattr(self, "_active_raw_conn", None)
-        prev_cur = getattr(self, "_active_cursor", None)
-        try:
-            raw = self.engine.raw_connection()
-            self._active_raw_conn = raw
-            cur = raw.cursor()
-            self._active_cursor = cur
-            if is_cancelled and is_cancelled():
-                return None
-            prepared = prepare_databricks_sql(count_sql, parameters) if parameters else None
-            if prepared:
-                cur.execute(prepared.query, prepared.params)
-            else:
-                cur.execute(count_sql)
-            if is_cancelled and is_cancelled():
-                return None
-            row = cur.fetchone()
-            if row and row[0] is not None:
-                return int(row[0])
-            return None
-        except Exception as e:
-            if self._cancelled or (is_cancelled and is_cancelled()):
-                return None
-            logger.info(f"Databricks COUNT estimation skipped: {_safe_exception_text(e)}")
-            return None
-        finally:
-            self._active_cursor = prev_cur
-            self._active_raw_conn = prev_raw
-            if cur:
-                try:
-                    cur.close()
-                except Exception:
-                    pass
-            if raw:
-                try:
-                    raw.close()
-                except Exception:
-                    pass
-
     def _stream_query_unlocked(
         self,
         query: str,
@@ -2315,7 +2161,7 @@ class DatabaseConnector:
             logger.debug("Could not read MySQL CONNECTION_ID(): %s", exc)
 
     def _spawn_admin_connection(self) -> tuple["DatabaseConnector", Any]:
-        from src.database.block_connector_pool import connect_connector_from_config
+        from src.database.connector_factory import connect_connector_from_config
 
         config = dict(getattr(self, "_connection_config", None) or {})
         if not config:
@@ -2479,25 +2325,6 @@ class DatabaseConnector:
                 except Exception:
                     pass
 
-    def force_disconnect(self) -> None:
-        """Drop pooled connections so a stuck server-side query cannot block reuse."""
-        self._disconnect_manual_connection()
-        self._active_raw_conn = None
-        self._active_cursor = None
-        self._active_mysql_thread_id = None
-        self._cancelled = False
-        self._abandoned = False
-        if self.engine is not None:
-            try:
-                self.engine.dispose()
-            except Exception as exc:
-                logger.warning("Error disposing engine during force_disconnect: %s", type(exc).__name__)
-            self.engine = None
-        tunnel = self._ssh_tunnel
-        self._ssh_tunnel = None
-        if tunnel is not None:
-            tunnel.close()
-
     def request_cancel(self) -> None:
         """Set cancellation flag (safe from any thread; does not call the driver)."""
         self._cancelled = True
@@ -2549,11 +2376,7 @@ class DatabaseConnector:
             logger.warning(f"Error cancelling query: {e}")
 
     def cancel_query(self):
-        """Cancel running query (flag + driver interrupt).
-
-        Prefer ``request_cancel()`` from the UI thread and ``interrupt_query()``
-        queued on the SQL worker thread to avoid blocking or deadlocking Qt.
-        """
+        """Cancel running query (flag + driver interrupt)."""
         self.request_cancel()
         self.interrupt_query()
 
@@ -2562,9 +2385,6 @@ class DatabaseConnector:
             import pytds
             return (pyodbc.Error, pytds.Error)
         return (pyodbc.Error,)
-
-    def _sqlserver_network_cancelled(self):
-        return self._cancelled and getattr(getattr(self.engine, "dialect", None), "driver", None) == "datapyn_tds"
 
     def _close_sqlserver_raw_connection(self, raw_conn):
         if raw_conn is self._manual_raw_conn:
@@ -3193,20 +3013,6 @@ class DatabaseConnector:
 
         return statements
 
-    @staticmethod
-    def _result_to_dataframe(
-        result, is_cancelled: Optional[Callable[[], bool]] = None
-    ) -> pd.DataFrame:
-        """Build a DataFrame directly from the DBAPI/SQLAlchemy result rows.
-
-        This avoids pandas SQL readers applying their own dtype inference on top
-        of the values already returned by the database driver. Rows are fetched
-        in chunks so the UI thread is not starved while large results stream in.
-        """
-        columns = list(result.keys())
-        rows = fetch_rows_chunked(result, is_cancelled=is_cancelled)
-        return records_to_dataframe(rows, columns)
-
     def _execution_statements(self, query: str) -> list:
         if self.db_type == "postgresql":
             from datapyn_runtime.sql_context import sql_statements
@@ -3283,44 +3089,6 @@ class DatabaseConnector:
             self._end_cancellable_raw_query(raw_conn, cursor)
 
         return self._with_command_results(dataframes, "success_commands_plural", query=query)
-
-    def execute_statement(self, statement: str) -> int:
-        """
-        Execute SQL statement (INSERT, UPDATE, DELETE, etc)
-
-        Args:
-            statement: SQL statement to execute
-
-        Returns:
-            int: Number of affected rows
-        """
-        if not self.engine:
-            raise ConnectionError("No active database connection")
-
-        try:
-            self._query_submitted = False
-            self._cancelled = False
-            self.validate_connection_for_execution()
-            if self._requires_postgresql_autocommit(statement):
-                result = self._execute_postgresql_autocommit_statement(statement)
-                return 0
-            scope = self.engine.connect() if self.automatic_transactions else self.table_export_connection()
-            with scope as conn:
-                self._query_submitted = True
-                result = conn.execute(text(statement))
-                if self.automatic_transactions:
-                    self._commit_in_progress = True
-                    try:
-                        conn.commit()
-                    finally:
-                        self._commit_in_progress = False
-                rows_affected = result.rowcount
-                logger.info(f"Statement executed. Affected rows: {rows_affected}")
-                return rows_affected
-        except Exception as e:
-            self._raise_if_connection_lost(e)
-            logger.error(f"Error executing statement: {str(e)}")
-            raise
 
     def change_database(self, database: str) -> bool:
         """
@@ -3723,19 +3491,6 @@ class DatabaseConnector:
             return str(self.connection_params.get("postgresql_schema") or "public")
         return self.connection_params.get("databricks_schema", "default")
 
-    def get_current_database_context(self) -> str:
-        """Return the current context shown to the user.
-
-        Databricks uses the full catalog.schema context; other databases keep the
-        existing single-database behavior.
-        """
-        if self.db_type == "databricks":
-            current_catalog = self.get_current_catalog()
-            current_schema = self.get_current_schema()
-            context_name = _build_databricks_context_name(current_catalog, current_schema)
-            return context_name or current_catalog or current_schema
-        return self.get_current_database()
-
     def _disconnect_manual_connection(self):
         """Release only for explicit lifecycle termination, never query failure."""
         raw, self._manual_raw_conn = self._manual_raw_conn, None
@@ -3789,37 +3544,3 @@ class DatabaseConnector:
             return True
         except Exception:
             return False
-
-    def get_tables(self) -> pd.DataFrame:
-        """Return list of database tables"""
-        if not self.engine:
-            raise ConnectionError("No active database connection")
-
-        queries = {
-            "sqlserver": """
-                SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
-                FROM INFORMATION_SCHEMA.TABLES
-                ORDER BY TABLE_SCHEMA, TABLE_NAME
-            """,
-            "mysql": """
-                SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
-                FROM INFORMATION_SCHEMA.TABLES
-                WHERE TABLE_SCHEMA = DATABASE()
-                ORDER BY TABLE_NAME
-            """,
-            "mariadb": """
-                SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
-                FROM INFORMATION_SCHEMA.TABLES
-                WHERE TABLE_SCHEMA = DATABASE()
-                ORDER BY TABLE_NAME
-            """,
-            "postgresql": """
-                SELECT schemaname as TABLE_SCHEMA, tablename as TABLE_NAME, 'BASE TABLE' as TABLE_TYPE
-                FROM pg_tables
-                WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
-                ORDER BY schemaname, tablename
-            """,
-        }
-
-        query = queries.get(self.db_type, queries["postgresql"])
-        return self.execute_query(query)

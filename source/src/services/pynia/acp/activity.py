@@ -6,8 +6,6 @@ from typing import Any, Optional
 
 from .mcp_helpers import normalize_mcp_tool_name
 
-_MAX_THINKING_CHARS = 8_000
-
 _HIDDEN_TITLES = frozenset({
     "",
     "tool_call",
@@ -107,10 +105,3 @@ def merge_activity_tool(tools: list[dict[str, Any]], card: dict[str, Any]) -> li
                 return tools
     tools.append(dict(card))
     return tools
-
-
-def clip_thinking(existing: str, chunk: str) -> str:
-    blob = (existing or "") + (chunk or "")
-    if len(blob) > _MAX_THINKING_CHARS:
-        return blob[-_MAX_THINKING_CHARS:]
-    return blob

@@ -3,15 +3,11 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 from typing import Any, Optional
 
 from src.services.pynia.tools.definitions import pynia_tool_definitions
 
-logger = logging.getLogger(__name__)
-
-_MAX_BLOCK_PREVIEW = 800
 _MAX_CONTEXT_CHARS = 24_000
 
 _TOOL_BLURB = (
@@ -256,23 +252,3 @@ def format_acp_prompt_parts(
     parts.extend(prompt_blocks_for_attachments(attachments or []))
     parts.append({"type": "text", "text": user_text or "(see attached files)"})
     return parts
-
-
-def format_acp_prompt(
-    user_text: str,
-    context: Optional[dict[str, Any]] = None,
-    attachments: Optional[list[dict[str, Any]]] = None,
-) -> str:
-    """Flattened prompt for tests and agents that only accept a single text block."""
-    chunks: list[str] = []
-    for part in format_acp_prompt_parts(user_text, context, attachments=attachments):
-        kind = part.get("type")
-        if kind == "text":
-            chunks.append(str(part.get("text") or ""))
-        elif kind == "image":
-            name = part.get("name") or "image"
-            chunks.append(f"[attached image: {name} ({part.get('mimeType') or 'image'})]")
-        elif kind == "resource":
-            resource = part.get("resource") or {}
-            chunks.append(str(resource.get("text") or ""))
-    return "\n\n".join(chunks)

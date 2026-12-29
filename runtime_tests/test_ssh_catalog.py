@@ -474,8 +474,8 @@ def test_direct_connection_cache_behavior_is_preserved(monkeypatch):
     assert pool.activate({}) is connector and len(opened) == 1
 
 
-@pytest.mark.parametrize("closed", ["force-disconnected", "engine-lost"])
-def test_cached_ssh_reconnects_after_force_disconnect_or_engine_loss(monkeypatch, closed):
+@pytest.mark.parametrize("closed", ["disconnected", "engine-lost"])
+def test_cached_ssh_reconnects_after_disconnect_or_engine_loss(monkeypatch, closed):
     import datapyn_runtime.database as database
     class Tunnel:
         def is_alive(self):
@@ -495,7 +495,7 @@ def test_cached_ssh_reconnects_after_force_disconnect_or_engine_loss(monkeypatch
     pool = database.ConnectorPool()
     params = {"config": profile()["config"]}
     previous = pool.activate(params, default=True)
-    if closed == "force-disconnected":
+    if closed == "disconnected":
         previous.disconnect()
     else:
         previous.engine = None
