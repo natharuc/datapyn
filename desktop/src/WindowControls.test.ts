@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,6 +31,14 @@ describe("window controls", () => {
     expect([...listening.keys()]).toEqual(["(resolution: 1.25dppx)"]);
     stop();
     expect(listening.size).toBe(0);
+  });
+
+  it("leaves out of the draggable area whatever is inside its boxes", () => {
+    const css = readFileSync(new URL("./windowControls.css", import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
+    const [first, ...rest] = [...css.matchAll(/([^{}]+)\{[^{}]*app-region:\s*([\w-]+)/g)].map(([, selectors, value]) => ({ value, selectors: selectors.trim().split(/,\s*/) }));
+    expect(first).toEqual({ value: "initial", selectors: ["", "::before", "::after"].map(part => `:where([data-title-bar]) *${part}`) });
+    // "none" would count as "no-drag".
+    expect(rest.map(({ value }) => value)).toEqual(["drag", "no-drag", "no-drag"]);
   });
 
   it("orders and names the buttons as Windows does, in both languages", () => {

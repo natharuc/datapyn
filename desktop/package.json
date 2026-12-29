@@ -26,6 +26,7 @@
     "test:sql-safety": "node scripts/test-sql-safety.mjs",
     "test:sql-safety-settings": "node scripts/test-sql-safety-settings.mjs",
     "test:closed-tabs": "node scripts/test-closed-tabs.mjs",
+    "test:title-bar": "node scripts/test-title-bar.mjs",
     "test:connection-recovery": "node scripts/test-connection-recovery.mjs",
     "test:runtime-errors": "node scripts/test-runtime-errors.mjs",
     "test:telemetry-settings": "node scripts/test-telemetry-settings.mjs",

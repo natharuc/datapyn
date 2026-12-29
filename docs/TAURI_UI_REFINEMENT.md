@@ -52,7 +52,8 @@ Regras para telas novas:
 
 No Windows, o cabeçalho do app é a barra de título da janela principal. `lib.rs` tira a barra nativa e `window_frame.rs` avisa a página, que desenha os botões em `WindowControls.tsx`. No Linux e no macOS a barra do sistema continua.
 
-- Arrastar, maximizar com clique duplo e abrir o menu da janela vêm de `app-region: drag`, em `windowControls.css`. Os botões do cabeçalho já são exceção. Outro tipo de controle ali, ou uma camada que passe por cima do cabeçalho, precisa entrar na lista de `no-drag`; sem isso, o clique arrasta a janela.
+- Arrastar, maximizar com clique duplo e abrir o menu da janela vêm de `app-region: drag`, em `windowControls.css`. Os botões do cabeçalho e a fileira de abas já são exceção. Outro tipo de controle ali, ou uma camada que passe por cima do cabeçalho, precisa entrar na lista de `no-drag`; sem isso, o clique arrasta a janela.
+- Só entram nessa lista caixas que ficam paradas. A cada movimento de uma caixa com `app-region`, o WebView2 refaz a área de arrastar inteira na thread da janela. No WebView2 159 o valor é herdado (no Chromium 151 ainda não era), e até a 1.4.3 o ícone que gira na aba durante uma consulta repetia isso a cada quadro: a janela parava de responder. Por isso a primeira regra do arquivo tira tudo da área com `initial`, já que `none` vale como `no-drag`. `npm --prefix desktop run test:title-bar` confere no Edge que a área fica parada.
 - Uma janela filha invisível cobre os três botões e responde ao Windows por eles. É ela que abre os layouts de encaixe do Windows 11, e continua respondendo com a página ocupada. Se ela não puder ser criada, os botões funcionam pela página, sem os layouts.
 - Painéis em janela separada mantêm a barra nativa, pintada de azul no Windows 11.
 

@@ -49,6 +49,7 @@ const test={
     return current.id;
   },
   saved(){const current=workspace.session()!;workspace.patchSession(current.id,session=>({...session,modified:false}));},
+  busy(value:boolean){const current=workspace.session()!;workspace.patchSession(current.id,session=>({...session,busy:value}));},
   select(line:number,column:number,endLine=line,endColumn=column){
     const current=workspace.session()!,editor=models.get(current.focusedBlockId)!.editor!;
     editor.setSelection({startLineNumber:line,startColumn:column,endLineNumber:endLine,endColumn});
