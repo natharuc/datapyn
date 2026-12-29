@@ -2,6 +2,18 @@
 
 Cada versão tem a mesma lista em português e em inglês. A publicação leva essa lista para a janela de atualização do aplicativo e para a página da versão no GitHub, e recusa uma versão sem ela. O formato está em [docs/TAURI_RELEASE.md](docs/TAURI_RELEASE.md#o-que-mudou-em-cada-versão).
 
+## 1.4.4 (2026-12-29)
+
+### Português
+
+- No Windows, o app não para mais de responder enquanto uma consulta roda. O ícone que gira na aba sobrecarregava a janela, e ela mostrava "Não está respondendo".
+- No Windows, os botões logo abaixo do logotipo do topo, como o de maximizar o painel, voltam a responder ao clique. O clique ali arrastava a janela.
+
+### English
+
+- On Windows, the app no longer stops responding while a query runs. The icon that spins in the tab overloaded the window, and it showed "Not responding".
+- On Windows, the buttons right below the logo at the top, such as the one that maximizes the panel, answer clicks again. A click there used to drag the window.
+
 ## 1.4.3 (2026-12-29)
 
 ### Português
