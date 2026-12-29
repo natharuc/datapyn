@@ -35,7 +35,7 @@ CATEGORIES = {"connections.json": "connections", "shortcuts.json": "shortcuts", 
               "pyniasettings.ini": "pynia", "mainwindow.ini": "legacy_layout", "dockinglayout.ini": "legacy_layout",
               "csvexport.ini": "export", "exportsettings.ini": "export", "packagemanager.ini": "packages",
               "tauri-settings.json": "tauri_preferences"}
-REGISTRY_WARNING = "On Windows, the PyQt6 application stores global preferences in the Windows Registry. Folder transfer preserves supplied INI files but does not read or write that Registry."
+REGISTRY_WARNING = "On Windows, the old version of DataPyn keeps its general preferences in the Registry. A folder transfer does not read or change them."
 
 
 class _NoCredentials:
@@ -269,9 +269,9 @@ class ConfigurationTransfer:
         if package_sources is not None:
             response["package_sources"] = package_sources
         if any("layout" in file["category"] for file in response["files"]):
-            response["warnings"].append("Qt dock geometry is retained for PyQt6; it cannot be converted into a Dockview layout.")
+            response["warnings"].append("The panel positions of the old version of DataPyn are kept for a later export, but this version does not use them.")
         if any(name.lower() == "packagemanager.ini" for name in blobs):
-            response["warnings"].append("The opaque sources_v2 package credential container is omitted. Supply password-free extra_index_urls to transfer legacy package sources.")
+            response["warnings"].append("Package sources that need a password may be left out. Check Package sources and add the missing ones.")
         return response, blobs, prepared.data, notification_settings, snapshot_settings, defaults, package_sources
 
     def inspect(self, params):

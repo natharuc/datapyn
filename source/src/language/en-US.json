@@ -140,8 +140,7 @@
     "description": "Modern IDE for SQL queries with integrated Python manipulation",
     "technologies": "Technologies:",
     "databases": "Supported Databases:",
-    "license": "License: MIT License",
-    "built_with": "Built with Python and PyQt6"
+    "license": "License: MIT License"
   },
   "dialogs": {
     "warning": "Warning",
@@ -946,7 +945,6 @@
     },
     "section_editor": "CODE EDITOR",
     "label_editor_backend": "Editor engine:",
-    "editor_scintilla": "QScintilla (default, fast)",
     "editor_monaco": "Monaco (Pynia ghost text)",
     "editor_restart_hint": "Requires restart to apply. Monaco uses more memory.",
     "label_maximize_first_block": "Start new tabs with the first block maximized",

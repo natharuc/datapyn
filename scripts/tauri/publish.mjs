@@ -179,7 +179,7 @@ export async function publishRelease({ directory, tag, commit, token, repository
     verifyExistingAssets(existing, directory);
     if (feedAlreadyCurrent && active && !existingFeed.draft) return { version, tag, channel: RELEASE_CHANNEL, alreadyCurrent: true };
   } else if (feedAlreadyCurrent) throw new Error("The current feed points to a missing or unpublished Tauri version release.");
-  const body = `${manifest.notes}\n\nInstalação independente do DataPyn PyQt6. Os artefatos e o canal de atualização desta release pertencem somente ao DataPyn Tauri.\n\n- Windows x86_64: instalador NSIS e ZIP portátil.\n- Linux x86_64: DEB, AppImage e tar.gz portátil.\n- macOS Apple Silicon: DMG e aplicação para o atualizador.\n\nConfira SHA256SUMS.txt para verificar os downloads.\n`;
+  const body = `${manifest.notes}\n\nA versão antiga do DataPyn (tags \`vX.Y.Z\`) tem instalação e atualizações separadas desta.\n\n- Windows x86_64: instalador NSIS e ZIP portátil.\n- Linux x86_64: DEB, AppImage e tar.gz portátil.\n- macOS Apple Silicon: DMG e aplicação para o atualizador.\n\nConfira SHA256SUMS.txt para verificar os downloads.\n`;
   const uploadAssets = upload ?? (async (releaseTag, paths, { clobber = true } = {}) => {
     try { await runUploadProcess("gh", ["release", "upload", releaseTag, ...paths, "--repo", repository, ...(clobber ? ["--clobber"] : [])], { ...process.env, GH_TOKEN: token }); }
     catch (error) { throw new Error(`GitHub artifact upload failed for ${releaseTag}: ${error.message}`, { cause: error }); }

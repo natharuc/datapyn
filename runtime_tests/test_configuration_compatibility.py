@@ -111,12 +111,12 @@ def test_ambiguous_tauri_group_names_are_explicitly_not_silently_flattened(trans
     first = transfer.catalog.save_group({"name": "First"})
     second = transfer.catalog.save_group({"name": "Second"})
     transfer.catalog.save_group({"name": "Same", "parent_id": first["id"]})
-    with pytest.raises(ValueError, match="globally unique"):
+    with pytest.raises(ValueError, match="A group with this name already exists"):
         transfer.catalog.save_group({"name": "Same", "parent_id": second["id"]})
     # Historical preview catalogs can still be loaded without losing these
     # previously allowed folders; only their public export requires a rename.
     transfer.catalog.data["groups"].append({"id": "old-duplicate", "name": "Same", "parent_id": second["id"], "order": 4})
-    with pytest.raises(ValueError, match="globally unique"):
+    with pytest.raises(ValueError, match="Rename one of them"):
         transfer.catalog.export_document()
     assert len(transfer.catalog.export_document("tauri")["groups"]) == 4
 
@@ -233,6 +233,17 @@ max_size_mb=75
         assert (source / name).read_bytes() == (target / name).read_bytes()
     assert not (target / "sessions.json").exists() and not (target / "NotificationSecrets.ini").exists()
     assert result["passwords_included"] is False and any("Registry" in value for value in result["warnings"])
+
+
+def test_every_warning_of_the_import_has_a_portuguese_text(transfer, tmp_path):
+    source = tmp_path / "old"
+    source.mkdir()
+    old_ini(source / "MainWindow.ini", "[General]\ngeometry=fixture\n")
+    old_ini(source / "PackageManager.ini", "[General]\nextension=fixture\n")
+    warnings = transfer.inspect({"path": str(source)})["warnings"]
+    texts = Path(__file__).resolve().parents[1] / "desktop" / "src" / "runtimePortuguese.json"
+    portuguese = json.loads(texts.read_text(encoding="utf-8"))
+    assert len(warnings) == 3 and set(warnings) <= set(portuguese)
 
 
 def test_secrets_removed_from_nested_json_and_qt_ini_and_never_read_keyring(transfer, tmp_path):
@@ -377,7 +388,7 @@ def test_repeated_ini_keys_all_receive_the_updated_scalar():
 def test_new_groups_always_have_a_public_export_and_names_are_case_sensitive(transfer):
     parent = transfer.catalog.save_group({"name": "Parent"})
     transfer.catalog.save_group({"name": "Reports", "parent_id": parent["id"]})
-    with pytest.raises(ValueError, match="globally unique"):
+    with pytest.raises(ValueError, match="A group with this name already exists"):
         transfer.catalog.save_group({"name": "Reports"})
     transfer.catalog.save_group({"name": "reports"})
     transfer.catalog.save_connection({"name": "DB", "config": {"db_type": "postgresql", "database": "db"}})

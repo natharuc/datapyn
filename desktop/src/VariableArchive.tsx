@@ -96,7 +96,7 @@ export function VariableArchive({sessionId, disabled, onImported, onMessage}: Va
     <button disabled={disabled || busy} onClick={() => begin("import")} title={t("Importar arquivo ou pasta de variáveis")}><FileUp size={13}/>{t("Importar pacote")}</button>
     {dialog && <DataModal title={t(dialog === "export" ? "Exportar variáveis em Parquet" : "Importar variáveis em Parquet")} onClose={close}>
       <div className="data-form variable-archive-form">
-        <p className="data-source"><Archive size={15}/>{t("Pastas compatíveis com o PyQt6 preservam os nomes das variáveis.")}</p>
+        <p className="data-source"><Archive size={15}/>{t("A pasta também serve para a versão antiga do DataPyn e mantém os nomes das variáveis.")}</p>
         {dialog === "export" ? <>
           <div className="variable-archive-selection"><strong>{translateCount(selected.size, "{count} variável selecionada", "{count} variáveis selecionadas")}</strong><button disabled={busy} onClick={() => setSelected(new Set(inventory?.variables.map(variable => variable.name)))}>{t("Selecionar todas")}</button><button disabled={busy} onClick={() => setSelected(new Set())}>{t("Limpar seleção")}</button></div>
           <label className="variable-archive-search"><Search size={13}/><input aria-label={t("Filtrar variáveis")} placeholder={t("Filtrar variáveis…")} value={query} onChange={event => {setQuery(event.target.value); setLimit(200);}}/></label>

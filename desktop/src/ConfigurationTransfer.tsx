@@ -30,13 +30,13 @@ export function ConfigurationTransfer({actions}:{actions:ConfigurationTransferAc
     try{await work();}catch(failure){setError(errorText(failure));}finally{setWorking(false);}
   };
   const choose=async(importing:boolean)=>{
-    const path=await open({directory:true,multiple:false,title:t(importing ? "Importar pasta de configurações PyQt6" : "Exportar configurações para uma pasta vazia")});
+    const path=await open({directory:true,multiple:false,title:t(importing ? "Importar pasta de configurações" : "Exportar configurações para uma pasta vazia")});
     if(typeof path !== "string")return;
     if(importing){const value=await actions.inspect(path);setPreview({path,value});}
     else{const result=await actions.export(path);setPreview(undefined);setWarnings(result.warnings ?? []);setMessage(translateCount(result.files.length,"Configurações exportadas: {count} arquivo.","Configurações exportadas: {count} arquivos."));}
   };
   return <section className="configuration-transfer">
-    <p>{t("Importe a pasta do workspace do PyQt6 ou exporte os arquivos compatíveis para uma pasta vazia.")}</p>
+    <p>{t("Importe uma pasta de configurações, que pode ser da versão antiga do DataPyn, ou exporte as atuais para uma pasta vazia.")}</p>
     <p className="form-hint">{t("O JSON de conexões continua disponível em Gerenciar conexões. Senhas permanecem no cofre do sistema; sessões são restauradas automaticamente ao abrir o aplicativo.")}</p>
     <div className="configuration-actions">
       <button className="secondary-button" disabled={disabled} onClick={()=>void action(()=>choose(true))}><Upload size={14}/>{t("Importar configurações")}</button>

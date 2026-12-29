@@ -487,7 +487,7 @@ class ConnectionCatalog:
                 visited.add(ancestor)
                 ancestor = self._find("groups", ancestor).get("parent_id")
             if any(g["id"] != identifier and g["name"] == name for g in self.data["groups"]):
-                raise ValueError("A group with this name already exists; PyQt6 group names must be globally unique")
+                raise ValueError("A group with this name already exists")
             item = without_secrets({**(existing or {}), **group})
             item.update({"id": identifier, "name": name, "parent_id": parent,
                     "color": str(group.get("color", "")),
@@ -647,7 +647,7 @@ class ConnectionCatalog:
             groups = {group["id"]: group for group in self.data["groups"]}
             names = [group["name"] for group in groups.values()]
             if len(set(names)) != len(names):
-                raise ValueError("PyQt6 requires globally unique group names; use the Tauri format for these folders")
+                raise ValueError("Two groups have the same name. Rename one of them to export the connections")
             result = without_secrets(self.data.get("legacy_metadata", {}))
             result["connections"], result["groups"] = {}, {}
             tunnels = without_secrets(self.data["ssh_tunnels"])
