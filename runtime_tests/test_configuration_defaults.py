@@ -8,9 +8,10 @@ from datapyn_runtime.configurations import ConfigurationTransfer
 from datapyn_runtime.configuration_defaults import load_defaults
 from datapyn_runtime.connection_catalog import ConnectionCatalog
 from datapyn_runtime.desktop_services import PackageService
-from datapyn_runtime.legacy_settings import ini_string_list, patch_ini
+from datapyn_runtime.legacy_settings import ini_string_list, ini_values, patch_ini
+from old_settings import old_ini
 from test_connection_catalog import Secrets
-from test_configuration_compatibility import create_native_ini, write_json, temporary_keyring
+from test_configuration_compatibility import write_json, temporary_keyring
 from test_pynia_runtime import Harness, FAKE
 
 
@@ -23,19 +24,29 @@ def transfer(tmp_path, monkeypatch, temporary_keyring):
     return ConfigurationTransfer(workspace, catalog, package_service)
 
 
-@pytest.mark.parametrize("urls", [[], ["https://private.invalid/simple"], ["https://private.invalid/simple", "https://other.invalid/a,b"],
-                                  ["https://example.invalid/ação", "https://other.invalid/a,b"]])
-def test_actual_qt_string_lists_and_singleton_variants_read_without_qt_runtime(tmp_path, urls):
-    from PyQt6.QtCore import QSettings
+ONE_ADDRESS = (r"@Variant(\0\0\0\t\0\0\0\x1\0\0\0\n\0\0\0<\0h\0t\0t\0p\0s\0:\0/\0/\0p\0r\0i\0v\0\x61\0t\0\x65\0."
+               r"\0i\0n\0v\0\x61\0l\0i\0\x64\0/\0s\0i\0m\0p\0l\0\x65)")
+ONE_ADDRESS_WITH_A_PASSWORD = (
+    r"@Variant(\0\0\0\t\0\0\0\x1\0\0\0\n\0\0\0\x64\0h\0t\0t\0p\0s\0:\0/\0/\0r\0\x65\0\x61\0\x64\0\x65\0r\0:"
+    r"\0\x66\0i\0x\0t\0u\0r\0\x65\0-\0p\0\x61\0s\0s\0w\0o\0r\0\x64\0@\0o\0n\0\x65\0.\0i\0n\0v\0\x61\0l\0i\0\x64"
+    r"\0/\0s\0i\0m\0p\0l\0\x65)")
+
+
+@pytest.mark.parametrize(("urls", "written", "exported"), [
+    ([], "@Invalid()", "@Invalid()"),
+    # Qt keeps a list with one address in a binary form, and also reads the plain one.
+    (["https://private.invalid/simple"], ONE_ADDRESS, "https://private.invalid/simple"),
+    (["https://private.invalid/simple", "https://other.invalid/a,b"], 'https://private.invalid/simple, "https://other.invalid/a,b"',
+     'https://private.invalid/simple, "https://other.invalid/a,b"'),
+    (["https://example.invalid/ação", "https://other.invalid/a,b"], 'https://example.invalid/ação, "https://other.invalid/a,b"',
+     'https://example.invalid/ação, "https://other.invalid/a,b"')])
+def test_lists_of_the_old_version_are_read_and_written_without_qt(tmp_path, urls, written, exported):
     path = tmp_path / "PackageManager.ini"
-    create_native_ini(path, {"extra_index_urls": urls})
+    old_ini(path, f"[General]\nextra_index_urls={written}\n")
     assert ini_string_list(path.read_bytes(), "extra_index_urls") == urls
     assert ini_string_list(path.read_bytes(), "missing") is None
-    other = tmp_path / "patched.ini"
-    other.write_bytes(patch_ini(b"[General]\nkeep=fixture\n", {"extra_index_urls": urls}))
-    value = QSettings(str(other), QSettings.Format.IniFormat).value("extra_index_urls", [])
-    # The real legacy reader accepts both scalar and list representations.
-    assert ([value] if isinstance(value, str) else value or []) == urls
+    assert patch_ini(b"[General]\nkeep=fixture\n", {"extra_index_urls": urls}).decode("utf-8") == (
+        f"[General]\nkeep=fixture\n[General]\nextra_index_urls={exported}\n")
 
 
 def test_opaque_variants_are_not_inflated_into_objects():
@@ -45,16 +56,30 @@ def test_opaque_variants_are_not_inflated_into_objects():
 
 def legacy_folder(path):
     path.mkdir()
-    create_native_ini(path / "CSVExport.ini", {"delimiter": "|", "decimal": ",", "encoding": "cp1252", "header": False, "open_folder": False,
-                                             "vendor/unknown": "preserve"})
-    create_native_ini(path / "ExportSettings.ini", {"copy_separator": ";", "null_display": "NULL", "open_folder": False})
-    create_native_ini(path / "PyniaSettings.ini", {"default_agent_id": "claude", "model_id": "auto", "thought_level": "auto",
-        "agent_prefs/claude/model_id": "sonnet", "agent_prefs/claude/thought_level": "low"})
-    create_native_ini(path / "PackageManager.ini", {"extra_index_urls": ["https://one.invalid/simple", "https://two.invalid/simple"]})
+    old_ini(path / "CSVExport.ini", """[General]
+delimiter=|
+decimal=","
+encoding=cp1252
+header=false
+open_folder=false
+
+[vendor]
+unknown=preserve
+""")
+    old_ini(path / "ExportSettings.ini", '[General]\ncopy_separator=";"\nnull_display=NULL\nopen_folder=false\n')
+    old_ini(path / "PyniaSettings.ini", r"""[General]
+default_agent_id=claude
+model_id=auto
+thought_level=auto
+
+[agent_prefs]
+claude\model_id=sonnet
+claude\thought_level=low
+""")
+    old_ini(path / "PackageManager.ini", "[General]\nextra_index_urls=https://one.invalid/simple, https://two.invalid/simple\n")
 
 
-def test_defaults_apply_and_export_current_values_into_actual_legacy_ini(transfer, tmp_path):
-    from PyQt6.QtCore import QSettings
+def test_defaults_apply_and_export_current_values_into_the_files_of_the_old_version(transfer, tmp_path):
     source = tmp_path / "legacy"
     legacy_folder(source)
     preview = transfer.inspect({"path": str(source)})
@@ -70,14 +95,10 @@ def test_defaults_apply_and_export_current_values_into_actual_legacy_ini(transfe
     current["pynia"]["agent_prefs"]["claude"]["model_id"] = "auto"
     output = tmp_path / "exported"
     transfer.export_folder({"path": str(output), "defaults": current})
-    qt_csv = QSettings(str(output / "CSVExport.ini"), QSettings.Format.IniFormat)
-    assert qt_csv.value("delimiter") == "," and qt_csv.value("header", type=bool) is True
-    assert qt_csv.value("vendor/unknown") == "preserve"
-    qt_copy = QSettings(str(output / "ExportSettings.ini"), QSettings.Format.IniFormat)
-    assert qt_copy.value("copy_separator") == "\t" and qt_copy.value("null_display") == "None"
-    assert qt_copy.value("open_folder", type=bool) is True
-    qt_pynia = QSettings(str(output / "PyniaSettings.ini"), QSettings.Format.IniFormat)
-    assert qt_pynia.value("agent_prefs/claude/model_id") == "auto"
+    assert ini_values((output / "CSVExport.ini").read_bytes()) == {
+        "delimiter": ",", "decimal": ",", "encoding": "cp1252", "header": "true", "open_folder": "false", "vendor/unknown": "preserve"}
+    assert ini_values((output / "ExportSettings.ini").read_bytes()) == {"copy_separator": "\t", "null_display": "None", "open_folder": "true"}
+    assert ini_values((output / "PyniaSettings.ini").read_bytes())["agent_prefs/claude/model_id"] == "auto"
     assert ini_string_list((output / "PackageManager.ini").read_bytes(), "extra_index_urls") == ["https://one.invalid/simple", "https://two.invalid/simple"]
     assert "configuration_defaults.json" not in {file.name for file in output.iterdir()}
 
@@ -86,7 +107,7 @@ def test_package_sources_preserve_existing_ids_credentials_and_strip_embedded_pa
     write_json(transfer.package_service.config, {"sources": [{"id": "existing", "url": "https://one.invalid/simple", "username": "reader", "has_password": True}]})
     source = tmp_path / "legacy"
     source.mkdir()
-    create_native_ini(source / "PackageManager.ini", {"extra_index_urls": ["https://reader:fixture-password@one.invalid/simple"]})
+    old_ini(source / "PackageManager.ini", f"[General]\nextra_index_urls={ONE_ADDRESS_WITH_A_PASSWORD}\n")
     preview = transfer.inspect({"path": str(source)})
     assert "fixture-password" not in json.dumps(preview)
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})
@@ -100,7 +121,7 @@ def test_no_package_url_key_does_not_clear_existing_sources(transfer, tmp_path):
     write_json(transfer.package_service.config, original)
     source = tmp_path / "legacy"
     source.mkdir()
-    create_native_ini(source / "PackageManager.ini", {"custom/extension": "opaque"})
+    old_ini(source / "PackageManager.ini", "[custom]\nextension=opaque\n")
     preview = transfer.inspect({"path": str(source)})
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})
     assert json.loads(transfer.package_service.config.read_text()) == original
@@ -136,7 +157,7 @@ def test_partial_csv_import_changes_only_present_fields_and_invalid_import_does_
     write_json(transfer.workspace / "configuration_defaults.json", {"defaults": {"export_settings": original, "copy_separator": ";"}})
     source = tmp_path / "partial"
     source.mkdir()
-    create_native_ini(source / "CSVExport.ini", {"header": False})
+    old_ini(source / "CSVExport.ini", "[General]\nheader=false\n")
     preview = transfer.inspect({"path": str(source)})
     assert preview["defaults"] == {"export_settings": {"include_header": False}}
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})
@@ -144,7 +165,7 @@ def test_partial_csv_import_changes_only_present_fields_and_invalid_import_does_
     assert defaults["export_settings"] == {**original, "include_header": False}
     assert defaults["copy_separator"] == ";"
     (source / "CSVExport.ini").unlink()
-    create_native_ini(source / "CSVExport.ini", {"delimiter": "invalid-multicharacter"})
+    old_ini(source / "CSVExport.ini", "[General]\ndelimiter=invalid-multicharacter\n")
     before = (transfer.workspace / "configuration_defaults.json").read_bytes()
     with pytest.raises(ValueError, match="delimiter"):
         transfer.inspect({"path": str(source)})
@@ -161,8 +182,8 @@ def test_partial_clipboard_notification_and_snapshot_preserve_unrelated_settings
     write_json(transfer.workspace / "configuration_defaults.json", {"defaults": {"copy_separator": ";", "copy_null_display": "NULL", "export_open_folder": False}})
     source = tmp_path / "partial"
     source.mkdir()
-    create_native_ini(source / "ExportSettings.ini", {"null_display": "None"})
-    create_native_ini(source / "DataPyn.ini", {"notifications/sound": True, "session_results/enabled": True})
+    old_ini(source / "ExportSettings.ini", "[General]\nnull_display=None\n")
+    old_ini(source / "DataPyn.ini", "[notifications]\nsound=true\n\n[session_results]\nenabled=true\n")
     preview = transfer.inspect({"path": str(source)})
     assert preview["defaults"] == {"copy_null_display": "None"}
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})

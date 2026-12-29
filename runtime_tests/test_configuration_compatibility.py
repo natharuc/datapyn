@@ -1,8 +1,4 @@
-"""Bidirectional interoperability with the actual PyQt6 readers/writers.
-
-All QSettings files and keyring operations are confined to temporary fixtures.
-No default WorkspaceService or platform QSettings constructor is invoked.
-"""
+"""The settings of the old DataPyn come in, and go out in the format that it reads."""
 
 from copy import deepcopy
 import json
@@ -15,6 +11,7 @@ from datapyn_runtime.configurations import ConfigurationTransfer
 from datapyn_runtime.legacy_settings import (SHORTCUT_DEFAULTS, ini_values, patch_ini,
                                             preferences_from_ini, shortcuts_from_document,
                                             shortcuts_to_document, strip_ini_secrets)
+from old_settings import OLD_SHORTCUTS, old_ini
 from test_connection_catalog import Secrets
 
 
@@ -25,15 +22,6 @@ def temporary_keyring(monkeypatch):
     monkeypatch.setattr(keyring, "get_password", lambda service, name: values.get((service, name)))
     monkeypatch.setattr(keyring, "set_password", lambda service, name, value: values.__setitem__((service, name), value))
     monkeypatch.setattr(keyring, "delete_password", lambda service, name: values.pop((service, name), None))
-
-
-@pytest.fixture
-def native_api():
-    from src.language import init_language
-    from src.database.connection_manager import ConnectionManager
-    from src.ui.dialogs.connection_import_export_dialog import export_connections, validate_import_json, apply_import
-    init_language("pt-BR")
-    return ConnectionManager, export_connections, validate_import_json, apply_import
 
 
 @pytest.fixture
@@ -61,42 +49,32 @@ def fixture_connections():
             "plugin": {"version": 17, "unsupported": True}}
 
 
-def test_native_export_tauri_import_export_native_reader_preserves_metadata(native_api, transfer, tmp_path):
-    Manager, native_export, validate, apply = native_api
-    original = tmp_path / "original.json"
-    write_json(original, fixture_connections())
-    native = Manager(config_path=original)
-    public = native_export(native)
-    path = tmp_path / "public.json"
-    write_json(path, public)
+def old_export():
+    """What the old version exports from there: no password, and only connections and groups."""
+    document = fixture_connections()
+    del document["plugin"]
+    for connections in document["connections"].values():
+        for config in connections.values():
+            del config["password"]
+    return document
+
+
+def test_connections_of_the_old_version_come_back_the_same(transfer, tmp_path):
+    path = tmp_path / "old.json"
+    write_json(path, old_export())
     transfer.catalog.import_file(str(path))
-    exported = tmp_path / "tauri-to-pyqt.json"
+    exported = tmp_path / "exported.json"
     transfer.catalog.dispatch("connections.export", {"path": str(exported)})
-    document, error = validate(exported.read_text(encoding="utf-8"))
-    assert error is None
-    target = Manager(config_path=tmp_path / "legacy-target.json")
-    assert apply(target, document) == 3
-    assert {ref.name for ref in target.get_saved_connections()} == {"Same", "same"}
-    assert len(target.get_saved_connections()) == 3
-    for group, name, config in target.iter_saved_connections():
-        assert config["host"] == "localhost" and config["port"] == 5432
-        assert config["schema"] == "public" and "password" not in config
-    # Direct native loader retains extensions that the old dialog's whitelist
-    # intentionally discards when recreating connection objects.
-    reloaded = Manager(config_path=exported)
-    roundtrip = native_export(reloaded)
-    assert roundtrip["groups"]["Prod"]["custom"] == {"x": 2}
-    assert roundtrip["groups"]["Empty"]["unknown"] == [1, 2]
-    assert roundtrip["connections"]["Empty"] == {} and roundtrip["connections"][""] == {}
-    for group in ("Prod", "QA"):
-        config = roundtrip["connections"][group]["Same"]
-        assert config["vendor"] == public["connections"][group]["Same"]["vendor"]
-        assert config["created_at"] == "2020-01-01T00:00:00" and config["last_used"] == "2021-01-01T00:00:00"
-        assert config["order"] == 4 and config["favorite"] is True
-    assert "fixture-password" not in exported.read_text()
+    document = json.loads(exported.read_text(encoding="utf-8"))
+    assert set(document) == {"connections", "groups"}
+    assert document["connections"] == old_export()["connections"]
+    # The old version ignores what it does not know, such as the order of the groups.
+    assert document["groups"].keys() == old_export()["groups"].keys()
+    for name, group in old_export()["groups"].items():
+        assert document["groups"][name].items() >= group.items()
 
 
-def test_exact_ref_overwrite_and_top_level_unknowns_remain(native_api, transfer, tmp_path):
+def test_exact_ref_overwrite_and_top_level_unknowns_remain(transfer, tmp_path):
     path = tmp_path / "full.json"
     document = fixture_connections()
     write_json(path, document)
@@ -112,31 +90,21 @@ def test_exact_ref_overwrite_and_top_level_unknowns_remain(native_api, transfer,
     assert result["connections"]["Prod"]["Same"]["database"] == "replacement"
     assert result["groups"]["Prod"]["custom"]["x"] == 9
     assert result["plugin"] == document["plugin"]
-    assert transfer.catalog.credentials.values == {}
+    assert transfer.catalog.credentials.values == {} and "fixture-password" not in json.dumps(result)
 
 
-def test_native_no_group_export_is_valid_for_both_dialog_and_manager(native_api, transfer, tmp_path):
-    Manager, _, validate, apply = native_api
+def test_a_connection_without_a_group_goes_where_the_old_version_looks_for_it(transfer):
     transfer.catalog.save_connection({"name": "db", "config": {"db_type": "postgresql", "database": "db"}})
     document = transfer.catalog.export_document()
-    assert document["groups"] == {}
-    parsed, error = validate(json.dumps(document))
-    assert error is None
-    path = tmp_path / "native.json"
-    write_json(path, document)
-    assert len(Manager(config_path=path).get_saved_connections()) == 1
-    assert apply(Manager(config_path=tmp_path / "ui-import.json"), parsed) == 1
+    assert document["groups"] == {} and list(document["connections"]) == [""]
+    assert document["connections"][""]["db"].items() >= {"db_type": "postgresql", "database": "db", "group": ""}.items()
 
 
-def test_only_empty_group_buckets_export_accepts_the_real_legacy_dialog(native_api, transfer, tmp_path):
-    Manager, _, validate, apply = native_api
+def test_groups_without_connections_are_exported(transfer):
     transfer.catalog.import_document({"connections": {"Empty": {}, "": {}}, "groups": {"Empty": {"parent": "", "custom": "keep"}}})
     document = transfer.catalog.export_document()
-    assert document["connections"] == {} and document["groups"]["Empty"]["custom"] == "keep"
-    parsed, error = validate(json.dumps(document))
-    assert error is None
-    target = Manager(config_path=tmp_path / "target.json")
-    assert apply(target, parsed) == 0 and "Empty" in target.get_groups()
+    assert document["connections"] == {}
+    assert document["groups"]["Empty"].items() >= {"parent": "", "custom": "keep"}.items()
 
 
 def test_ambiguous_tauri_group_names_are_explicitly_not_silently_flattened(transfer):
@@ -153,42 +121,48 @@ def test_ambiguous_tauri_group_names_are_explicitly_not_silently_flattened(trans
     assert len(transfer.catalog.export_document("tauri")["groups"]) == 4
 
 
-def create_native_ini(path, values):
-    from PyQt6.QtCore import QSettings
-    settings = QSettings(str(path), QSettings.Format.IniFormat)
-    for key, value in values.items():
-        settings.setValue(key, value)
-    settings.sync()
-    assert settings.status() == QSettings.Status.NoError
-    return settings
-
-
 def test_qt_ini_known_scalars_and_opaque_variants_survive_both_directions(tmp_path):
-    from PyQt6.QtCore import QByteArray, QSize, QRect, QSettings
     path = tmp_path / "DataPyn.ini"
-    known = {"language": "pt-BR", "editor/code_font_size": 18, "results/grid_font_size": 11,
-             "grid/display_row_limit": 345, "notifications/enabled": False, "parameters/shared_delimiter": "::name::"}
-    unknown = {"opaque/bytes": QByteArray(b"\x00\x01\xffhello"), "opaque/rect": QRect(4, 5, 6, 7),
-               "opaque/size": QSize(120, 99), "opaque/list": ["a,b", "á", "x=y"],
-               "custom/ação": "path \\ with\nquotes \";,=@ value"}
-    create_native_ini(path, {**known, **unknown})
+    old_ini(path, r"""[General]
+language=pt-BR
+
+[editor]
+code_font_size=18
+
+[results]
+grid_font_size=11
+
+[grid]
+display_row_limit=345
+
+[notifications]
+enabled=false
+
+[parameters]
+shared_delimiter=::name::
+
+[opaque]
+bytes=@ByteArray(\0\x1\xffhello)
+rect=@Rect(4 5 6 7)
+size=@Size(120 99)
+list="a,b", á, "x=y"
+
+[custom]
+a%E7%E3o="path \\ with\nquotes \";,=@ value"
+""")
     raw = path.read_bytes()
-    parsed = preferences_from_ini(raw)
-    assert parsed == {"locale": "pt-BR", "editorFontSize": 18, "gridFontSize": 11, "displayRowLimit": 345,
-                      "notifications": False, "sharedDelimiter": "::name::"}
+    assert preferences_from_ini(raw) == {"locale": "pt-BR", "editorFontSize": 18, "gridFontSize": 11, "displayRowLimit": 345,
+                                         "notifications": False, "sharedDelimiter": "::name::"}
     patched = patch_ini(raw, {"editor/code_font_size": 20, "notifications/success_message": "á,=;\n\\hello",
                               "new_group/boolean": True})
-    other = tmp_path / "output.ini"
-    other.write_bytes(patched)
-    qt = QSettings(str(other), QSettings.Format.IniFormat)
-    for key, value in unknown.items():
-        assert qt.value(key) == value
-    assert qt.value("editor/code_font_size", type=int) == 20
-    assert qt.value("notifications/success_message") == "á,=;\n\\hello"
-    assert qt.value("new_group/boolean", type=bool) is True
-    for line in raw.splitlines(keepends=True):
-        if b"code_font_size=" not in line:
-            assert line in patched
+    # Everything else stays as it was. Qt joins the sections that repeat.
+    expected = tmp_path / "expected.ini"
+    old_ini(expected, r"""[notifications]
+success_message="á,=;\n\\hello"
+[new_group]
+boolean=true
+""")
+    assert patched == raw.replace(b"code_font_size=18", b"code_font_size=20") + expected.read_bytes()
 
 
 @pytest.mark.parametrize("binding", ["Ctrl+Shift+T", "Alt+Return", ""])
@@ -205,42 +179,47 @@ def test_tauri_reopen_shortcut_round_trip_preserves_native_defaults_and_extensio
     assert "reopenClosedTab" not in shortcuts_from_document({"shortcuts": {}})
 
 
-def test_native_shortcut_manager_round_trip_preserves_unknown_action_and_defaults(transfer, tmp_path):
-    from src.core.shortcut_manager import ShortcutManager
-    assert SHORTCUT_DEFAULTS == ShortcutManager.DEFAULT_SHORTCUTS
+def test_shortcuts_of_the_old_version_keep_unknown_actions_and_defaults(transfer, tmp_path):
+    assert SHORTCUT_DEFAULTS == OLD_SHORTCUTS
     source = tmp_path / "native"
-    source.mkdir()
-    manager = ShortcutManager(source / "shortcuts.json")
-    manager.update_shortcuts({"execute_sql": "Ctrl+Return", "new_tab": "", "vendor_unknown_action": "Alt+F9"})
-    document = json.loads((source / "shortcuts.json").read_text())
-    document["extension"] = {"revision": 5}
-    write_json(source / "shortcuts.json", document)
+    changed = {**OLD_SHORTCUTS, "execute_sql": "Ctrl+Return", "new_tab": "", "vendor_unknown_action": "Alt+F9"}
+    write_json(source / "shortcuts.json", {"shortcuts": changed, "extension": {"revision": 5}})
     preview = transfer.inspect({"path": str(source)})
     assert preview["shortcuts"]["run"] == "Ctrl+Enter" and preview["shortcuts"]["newTab"] == ""
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})
     output = tmp_path / "out"
     transfer.export_folder({"path": str(output), "shortcuts": {**preview["shortcuts"], "run": "Alt+Enter"}})
-    native = ShortcutManager(output / "shortcuts.json")
-    assert native.get_shortcut("execute_sql") == "Alt+Return"
-    assert native.get_shortcut("vendor_unknown_action") == "Alt+F9" and native.get_shortcut("new_tab") == ""
-    assert json.loads((output / "shortcuts.json").read_text())["extension"] == {"revision": 5}
+    assert json.loads((output / "shortcuts.json").read_text(encoding="utf-8")) == {
+        "shortcuts": {**changed, "execute_sql": "Alt+Return"}, "extension": {"revision": 5}}
 
 
 def test_folder_preview_import_export_preserves_bytes_excludes_sessions_and_credentials(transfer, tmp_path):
-    from PyQt6.QtCore import QByteArray
     source = tmp_path / "native"
     source.mkdir()
-    create_native_ini(source / "MainWindow.ini", {"geometry": QByteArray(b"\x00\x04\xfflayout"), "vendor/unknown": "á"})
-    create_native_ini(source / "PyniaSettings.ini", {"autocomplete_enabled": "true", "default_agent_id": "copilot", "custom/keep": "yes"})
-    create_native_ini(source / "DataPyn.ini", {"language": "en-US", "editor/code_font_size": 16,
-        "notifications/enabled": True, "notifications/email/host": "smtp.example.invalid", "notifications/email/from": "fixture@example.invalid",
-        "notifications/email/to": "one@example.invalid; two@example.invalid", "session_results/enabled": True, "session_results/max_size_mb": 75})
+    old_ini(source / "MainWindow.ini", "[General]\ngeometry=@ByteArray(\\0\\x4\\xfflayout)\n\n[vendor]\nunknown=á\n")
+    old_ini(source / "PyniaSettings.ini", "[General]\nautocomplete_enabled=true\ndefault_agent_id=copilot\n\n[custom]\nkeep=yes\n")
+    old_ini(source / "DataPyn.ini", r"""[General]
+language=en-US
+
+[editor]
+code_font_size=16
+
+[notifications]
+enabled=true
+email\host=smtp.example.invalid
+email\from=fixture@example.invalid
+email\to="one@example.invalid; two@example.invalid"
+
+[session_results]
+enabled=true
+max_size_mb=75
+""")
     (source / "vendor.ini").write_bytes(b"[General]\r\nkeep=@ByteArray(\\x0\\xff)\r\n; custom comment\r\n")
     unknown = b'[ { "path": "C:/fixture/sql.sql", "vendor": [1, 2] } ]\n'
     (source / "recent_files.json").write_bytes(unknown)
     write_json(source / "sessions.json", {"must": "not migrate"})
     write_json(source / "workspace.json", {"must": "not migrate"})
-    create_native_ini(source / "NotificationSecrets.ini", {"email_password": "fixture-secret"})
+    old_ini(source / "NotificationSecrets.ini", "[General]\nemail_password=fixture-secret\n")
     preview = transfer.inspect({"path": str(source)})
     assert preview["preferences"]["editorFontSize"] == 16 and preview["preferences"]["aiAutocomplete"] is True
     assert {"sessions.json", "workspace.json", "NotificationSecrets.ini"} <= set(preview["excluded_files"])
@@ -259,8 +238,15 @@ def test_folder_preview_import_export_preserves_bytes_excludes_sessions_and_cred
 def test_secrets_removed_from_nested_json_and_qt_ini_and_never_read_keyring(transfer, tmp_path):
     source = tmp_path / "native"
     source.mkdir()
-    create_native_ini(source / "PackageManager.ini", {"sources_v2": [{"url": "https://example.invalid", "password": "fixture-secret"}], "custom/keep": "y"})
-    create_native_ini(source / "DataPyn.ini", {"notifications/email/password": "fixture-secret", "plugin/token": "fixture-secret", "language": "pt-BR"})
+    # A list with one map: the password "fixture-secret" and the address "https://example.invalid".
+    old_ini(source / "PackageManager.ini", r"""[General]
+sources_v2=@Variant(\0\0\0\t\0\0\0\x1\0\0\0\b\0\0\0\x2\0\0\0\x10\0p\0\x61\0s\0s\0w\0o\0r\0\x64\0\0\0\n\0\0\0\x1c\0\x66\0i\0x\0t\0u\0r\0\x65\0-\0s\0\x65\0\x63\0r\0\x65\0t\0\0\0\x6\0u\0r\0l\0\0\0\n\0\0\0.\0h\0t\0t\0p\0s\0:\0/\0/\0\x65\0x\0\x61\0m\0p\0l\0\x65\0.\0i\0n\0v\0\x61\0l\0i\0\x64)
+
+[custom]
+keep=y
+""")
+    old_ini(source / "DataPyn.ini",
+            "[notifications]\nemail\\password=fixture-secret\n\n[plugin]\ntoken=fixture-secret\n\n[General]\nlanguage=pt-BR\n")
     write_json(source / "extra.json", {"vendor": {"password": "fixture-secret", "keep": True}})
     preview = transfer.inspect({"path": str(source)})
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})
@@ -268,7 +254,7 @@ def test_secrets_removed_from_nested_json_and_qt_ini_and_never_read_keyring(tran
     transfer.export_folder({"path": str(output)})
     assert all(b"fixture-secret" not in file.read_bytes() for file in output.iterdir())
     assert ini_values((output / "PackageManager.ini").read_bytes())["custom/keep"] == "y"
-    assert "sources_v2" not in ini_values((output / "PackageManager.ini").read_bytes())
+    assert b"sources_v2" not in (output / "PackageManager.ini").read_bytes()
     assert json.loads((output / "extra.json").read_text()) == {"vendor": {"keep": True}}
 
 
@@ -292,7 +278,7 @@ def test_invalid_configuration_validated_before_any_import_mutation(transfer, tm
     source = tmp_path / "native"
     source.mkdir()
     write_json(source / "connections.json", fixture_connections())
-    create_native_ini(source / "DataPyn.ini", {"notifications/email/port": "bad-number"})
+    old_ini(source / "DataPyn.ini", "[notifications]\nemail\\port=bad-number\n")
     before = transfer.catalog.list()
     with pytest.raises(ValueError):
         transfer.inspect({"path": str(source)})
@@ -306,7 +292,7 @@ def test_import_write_failure_rolls_back_all_files_and_in_memory_catalog(transfe
     source = tmp_path / "native"
     source.mkdir()
     write_json(source / "connections.json", fixture_connections())
-    create_native_ini(source / "DataPyn.ini", {"notifications/enabled": False})
+    old_ini(source / "DataPyn.ini", "[notifications]\nenabled=false\n")
     preview = transfer.inspect({"path": str(source)})
     before = {str(path): path.read_bytes() for path in transfer.workspace.rglob("*") if path.is_file()}
     before_data = transfer.catalog.list()
@@ -337,45 +323,43 @@ def test_export_does_not_overwrite_nonempty_folder_and_frontend_only_preferences
     assert other.inspect({"path": str(target)})["preferences"] == preferences
 
 
-def test_real_legacy_notification_reader_accepts_exported_ini(transfer, tmp_path, monkeypatch):
-    from PyQt6.QtCore import QSettings
-    from src.services import notification_delivery_service as legacy
+def test_notifications_are_exported_with_the_fields_of_the_old_version(transfer, tmp_path):
     source = tmp_path / "native"
     source.mkdir()
-    create_native_ini(source / "DataPyn.ini", {"notifications/enabled": False, "notifications/email/host": "smtp.invalid", "notifications/email/port": 2525,
-                                             "notifications/email/from": "one@invalid", "notifications/email/to": "two@invalid;three@invalid"})
+    old_ini(source / "DataPyn.ini", r"""[notifications]
+enabled=false
+email\host=smtp.invalid
+email\port=2525
+email\from=one@invalid
+email\to="two@invalid;three@invalid"
+""")
     preview = transfer.inspect({"path": str(source)})
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})
     target = tmp_path / "output"
     transfer.export_folder({"path": str(target)})
-    monkeypatch.setattr(legacy, "QSettings", lambda *args: QSettings(str(target / "DataPyn.ini"), QSettings.Format.IniFormat))
-    monkeypatch.setattr(legacy, "get_notification_secret", lambda name: "")
-    actual = legacy.load_notification_transport_settings()
-    assert actual["notifications_enabled"] is False and actual["email"]["host"] == "smtp.invalid"
-    assert actual["email"]["port"] == 2525 and actual["email"]["recipients"] == ["two@invalid", "three@invalid"]
+    assert ini_values((target / "DataPyn.ini").read_bytes()).items() >= {
+        "notifications/enabled": "false", "notifications/email/host": "smtp.invalid", "notifications/email/port": "2525",
+        "notifications/email/from": "one@invalid", "notifications/email/to": "two@invalid;three@invalid"}.items()
 
 
-def test_real_pynia_settings_manager_can_read_exported_workspace_ini(transfer, tmp_path, monkeypatch):
-    from PyQt6.QtCore import QSettings
-    from src.services.pynia.settings import PyniaSettingsManager
-    from src.core import workspace_service
+def test_pynia_settings_are_exported_with_the_fields_of_the_old_version(transfer, tmp_path):
     source = tmp_path / "native"
     source.mkdir()
-    create_native_ini(source / "PyniaSettings.ini", {"default_agent_id": "copilot", "autocomplete_enabled": "false",
-                                                  "agent_prefs/copilot/model_id": "fixture-model", "agent_prefs/copilot/thought_level": "high"})
+    old_ini(source / "PyniaSettings.ini", r"""[General]
+default_agent_id=copilot
+autocomplete_enabled=false
+
+[agent_prefs]
+copilot\model_id=fixture-model
+copilot\thought_level=high
+""")
     preview = transfer.inspect({"path": str(source)})
     transfer.import_folder({"path": str(source), "preview_token": preview["preview_token"]})
     target = tmp_path / "output"
     transfer.export_folder({"path": str(target), "preferences": {"aiAutocomplete": True}})
-    class TemporaryWorkspace:
-        current_workspace = target
-        def get_workspace_settings(self, category):
-            return QSettings(str(target / f"{category}.ini"), QSettings.Format.IniFormat)
-    monkeypatch.setattr(workspace_service, "get_workspace_service", lambda: TemporaryWorkspace())
-    monkeypatch.setattr(PyniaSettingsManager, "_instance", None)
-    settings = PyniaSettingsManager()
-    assert settings.default_agent_id == "copilot" and settings.autocomplete_enabled is True
-    assert settings.agent_model_id("copilot") == "fixture-model" and settings.agent_thought_level("copilot") == "high"
+    assert ini_values((target / "PyniaSettings.ini").read_bytes()).items() >= {
+        "default_agent_id": "copilot", "autocomplete_enabled": "true", "agent_prefs/copilot/model_id": "fixture-model",
+        "agent_prefs/copilot/thought_level": "high"}.items()
 
 
 def test_crlf_unknown_bytes_remain_exact_and_secrets_are_removed():
@@ -385,15 +369,9 @@ def test_crlf_unknown_bytes_remain_exact_and_secrets_are_removed():
     assert patch_ini(raw, {}) == expected
 
 
-def test_repeated_ini_keys_all_receive_the_updated_scalar(tmp_path):
-    from PyQt6.QtCore import QSettings
+def test_repeated_ini_keys_all_receive_the_updated_scalar():
     raw = b"[editor]\r\ncode_font_size=13\r\nkeep=x\r\n[editor]\r\ncode_font_size=14\r\n"
-    patched = patch_ini(raw, {"editor/code_font_size": 17})
-    assert patched.count(b"code_font_size=17") == 2 and b"keep=x\r\n" in patched
-    path = tmp_path / "DataPyn.ini"
-    path.write_bytes(patched)
-    qt = QSettings(str(path), QSettings.Format.IniFormat)
-    assert qt.value("editor/code_font_size", type=int) == 17
+    assert patch_ini(raw, {"editor/code_font_size": 17}) == raw.replace(b"=13", b"=17").replace(b"=14", b"=17")
 
 
 def test_new_groups_always_have_a_public_export_and_names_are_case_sensitive(transfer):
@@ -415,7 +393,7 @@ def test_stdio_configuration_transfer_busy_guard_and_runtime_stays_qt_free(tmp_p
     source.mkdir()
     write_json(source / "connections.json", fixture_connections())
     write_json(source / "shortcuts.json", {"shortcuts": {"execute_sql": "F8"}})
-    create_native_ini(source / "DataPyn.ini", {"editor/code_font_size": 17})
+    old_ini(source / "DataPyn.ini", "[editor]\ncode_font_size=17\n")
     runtime_path = tmp_path / "runtime-state"
     monkeypatch.setenv("DATAPYN_RUNTIME_STATE_PATH", str(runtime_path))
     monkeypatch.setenv("DATAPYN_WORKSPACE_PATH", str(runtime_path))

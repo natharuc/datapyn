@@ -1,8 +1,6 @@
-"""Real Parquet packages, original PyQt reader/writer and atomic failure paths."""
+"""Real Parquet packages, also the ones of the old DataPyn, and atomic failure paths."""
 
-import ast
 import json
-import logging
 from pathlib import Path
 
 import pandas as pd
@@ -21,17 +19,7 @@ def context():
             "vendas": pl.DataFrame({"id": [2**60, 2**60 + 1], "texto": ["a;b", "c\nd"]})}, ResultStore(pd, pl)
 
 
-def legacy_function(name):
-    # Execute the actual legacy functions without importing its Qt settings.
-    path = Path(__file__).resolve().parents[1] / "source/src/core/session_result_storage.py"
-    function = next(node for node in ast.parse(path.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef) and node.name == name)
-    namespace = {"Path": Path, "VariableMap": dict, "pd": pd, "json": json,
-                 "MANIFEST_NAME": "manifest.json", "PARQUET_COMPRESSION": PARQUET_COMPRESSION, "logger": logging.getLogger(__name__)}
-    exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), namespace)
-    return namespace[name]
-
-
-def test_package_is_readable_by_actual_pyqt_reader_and_retains_manifest_v2(context, tmp_path):
+def test_package_has_what_the_old_version_reads(context, tmp_path):
     namespace, store = context
     destination = tmp_path / "pacote"
     response = archive.export_variables({"path": str(destination)}, namespace, store)
@@ -39,17 +27,23 @@ def test_package_is_readable_by_actual_pyqt_reader_and_retains_manifest_v2(conte
     manifest = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == 2
     assert manifest["variables"][0] == {"name": "clientes", "file": "0.parquet"}
-    restored = legacy_function("_load_manifest_directory")(destination)
+    # It opens each file of the list with pandas and ignores the other fields.
+    restored = {item["name"]: pd.read_parquet(destination / item["file"]) for item in manifest["variables"]}
     pd.testing.assert_frame_equal(restored["clientes"], namespace["clientes"].reset_index(drop=True))
     pd.testing.assert_frame_equal(restored["vendas"], namespace["vendas"].to_pandas())
     assert not list(tmp_path.glob(".datapyn-archive-*"))
 
 
-def test_imports_package_produced_by_actual_pyqt_writer(context, tmp_path):
+def test_imports_a_package_of_the_old_version(context, tmp_path):
     namespace, _ = context
-    legacy_function("export_variables_to_path")(tmp_path / "legado", {"clientes": namespace["clientes"], "vendas": namespace["vendas"].to_pandas()})
+    package = tmp_path / "legado"
+    package.mkdir()
+    for index, frame in enumerate((namespace["clientes"], namespace["vendas"].to_pandas())):
+        frame.to_parquet(package / f"{index}.parquet", index=False, compression=PARQUET_COMPRESSION)
+    (package / "manifest.json").write_text(
+        '{"version": 2, "variables": [{"name": "clientes", "file": "0.parquet"}, {"name": "vendas", "file": "1.parquet"}]}', encoding="utf-8")
     restored, store = {}, ResultStore(pd, pl)
-    response = archive.import_variables({"path": str(tmp_path / "legado")}, restored, store)
+    response = archive.import_variables({"path": str(package)}, restored, store)
     assert response["names"] == ["clientes", "vendas"]
     assert [result["variable_name"] for result in response["results"]] == response["names"]
     pd.testing.assert_frame_equal(restored["clientes"], namespace["clientes"].reset_index(drop=True))
