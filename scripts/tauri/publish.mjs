@@ -213,7 +213,7 @@ export async function publishRelease({ directory, tag, commit, token, repository
     if (!published || published.draft) throw new Error("The version release was not published; feed promotion was stopped.");
     verifyExistingAssets(published, directory);
   }
-  const feed = existingFeed ?? await api("POST", "releases", { tag_name: RELEASE_CHANNEL, target_commitish: commit, name: "DataPyn Tauri — canal de atualizações", body: "Manifesto exclusivo do DataPyn Tauri. Os instaladores estão nas releases tauri-vX.Y.Z. Este canal não atualiza a versão PyQt6.", draft: true, prerelease: true, make_latest: "false" });
+  const feed = existingFeed ?? await api("POST", "releases", { tag_name: RELEASE_CHANNEL, target_commitish: commit, name: "DataPyn Tauri — canal de atualizações", body: "Manifesto exclusivo do DataPyn Tauri. Os instaladores estão nas releases tauri-vX.Y.Z. Este canal não atualiza a versão antiga do DataPyn.", draft: true, prerelease: true, make_latest: "false" });
   const refreshFeed = () => api("GET", `releases/${feed.id}`);
   const renameAsset = async (asset, name) => {
     try { return await api("PATCH", `releases/assets/${asset.id}`, { name }); }

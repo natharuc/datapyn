@@ -125,7 +125,7 @@ export function verifyReleaseVersion(tag, repositoryRoot = root) {
   const config = JSON.parse(readFileSync(join(repositoryRoot, "desktop/src-tauri/tauri.conf.json"), "utf8"));
   const packageJson = JSON.parse(readFileSync(join(repositoryRoot, "desktop/package.json"), "utf8"));
   const cargo = readFileSync(join(repositoryRoot, "desktop/src-tauri/Cargo.toml"), "utf8").match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-  if ([config.version, packageJson.version, cargo].some(value => value !== version)) throw new Error("Tauri tag, tauri.conf.json, desktop/package.json and Cargo.toml versions must match. The PyQt version is independent.");
+  if ([config.version, packageJson.version, cargo].some(value => value !== version)) throw new Error("Tauri tag, tauri.conf.json, desktop/package.json and Cargo.toml versions must match.");
   if (config.identifier !== "app.datapyn.tauri") throw new Error("Production Tauri releases must use the isolated app.datapyn.tauri identity.");
   releaseChanges(version, repositoryRoot);
   return version;
@@ -225,13 +225,13 @@ export function stageRelease({ bundleDirectory, nativeDirectory, outputDirectory
         mkdirSync(join(appDirectory, "bin"));
         copyFileSync(join(nativeDirectory, "datapyn.exe"), join(appDirectory, "bin", "datapyn.exe"));
         cpSync(runtimeDirectory, join(appDirectory, "datapyn-runtime", version), { recursive: true });
-        writeFileSync(join(appDirectory, "LEIA-ME.txt"), "DataPyn Tauri\r\nExtraia em uma pasta gravável pelo seu usuário e abra datapyn-desktop.exe. Mantenha as pastas bin e datapyn-runtime ao lado dele.\r\nO comando para o terminal e para agentes de IA (MCP) é bin\\datapyn.exe. Ative o acesso em Configurações, MCP.\r\nPara instalar WebView2, Microsoft ODBC e os atalhos automaticamente, use o instalador -setup.exe desta release.\r\nA primeira atualização do ZIP executa o instalador NSIS assinado nesta mesma pasta e registra sua desinstalação; o caminho do aplicativo é preservado.\r\nDados e atualizações são separados da versão PyQt6.\r\n");
+        writeFileSync(join(appDirectory, "LEIA-ME.txt"), "DataPyn Tauri\r\nExtraia em uma pasta gravável pelo seu usuário e abra datapyn-desktop.exe. Mantenha as pastas bin e datapyn-runtime ao lado dele.\r\nO comando para o terminal e para agentes de IA (MCP) é bin\\datapyn.exe. Ative o acesso em Configurações, MCP.\r\nPara instalar WebView2, Microsoft ODBC e os atalhos automaticamente, use o instalador -setup.exe desta release.\r\nA primeira atualização do ZIP executa o instalador NSIS assinado nesta mesma pasta e registra sua desinstalação; o caminho do aplicativo é preservado.\r\nDados e atualizações são separados da versão antiga do DataPyn.\r\n");
         archive(join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", resolve(outputDirectory, `${prefix}.zip`), "-C", temporary, "DataPyn-Tauri"]);
       } else {
         copyFileSync(join(outputDirectory, signedName), join(appDirectory, "DataPyn-Tauri.AppImage"));
         chmodSync(join(appDirectory, "DataPyn-Tauri.AppImage"), 0o755);
         writeFileSync(join(appDirectory, "datapyn-tauri"), linuxLauncher({ portable: true }), { mode: 0o755 });
-        writeFileSync(join(appDirectory, "LEIA-ME.txt"), "DataPyn Tauri\nExecute ./datapyn-tauri. O launcher prepara uma cópia por usuário em $XDG_DATA_HOME/datapyn-tauri/installation e preserva as atualizações.\nNão precisa de FUSE. O runtime Python e os drivers acompanham o AppImage. Dados e atualizações são separados do PyQt6.\n");
+        writeFileSync(join(appDirectory, "LEIA-ME.txt"), "DataPyn Tauri\nExecute ./datapyn-tauri. O launcher prepara uma cópia por usuário em $XDG_DATA_HOME/datapyn-tauri/installation e preserva as atualizações.\nNão precisa de FUSE. O runtime Python e os drivers acompanham o AppImage. Dados e atualizações são separados da versão antiga do DataPyn.\n");
         archive("tar", ["-czf", resolve(outputDirectory, `${prefix}.tar.gz`), "-C", temporary, "DataPyn-Tauri"]);
       }
     } finally {
